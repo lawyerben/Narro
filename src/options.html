@@ -36,6 +36,7 @@
             <option value="elevenlabs">ElevenLabs</option>
             <option value="gemini">Google Gemini</option>
             <option value="openrouter">OpenRouter (many providers)</option>
+            <option value="custom">自定义</option>
           </optgroup>
           <optgroup label="Local">
             <option value="kokoro">Kokoro — runs in your browser</option>
@@ -79,6 +80,22 @@
         <label class="field"><span>Model</span><select data-key="openrouter.model" id="openrouter-models"></select></label>
         <label class="field"><span>Voice</span><select data-key="openrouter.voice" id="openrouter-voices"></select></label>
         <label class="field"><span>Style instructions <em>(some models)</em></span><textarea data-key="openrouter.instructions" rows="2" placeholder="e.g. Calm audiobook narration"></textarea></label>
+      </div>
+
+      <div class="engine" data-engine="custom">
+        <p class="note">使用任意兼容 OpenAI <code>/audio/speech</code> 接口的自定义 TTS 服务（如 Edge-TTS Worker）。支持自动拉取音色列表，若服务端不支持拉取则自动回退到 Microsoft Edge-TTS Natural Online 中英文预设音色列表。</p>
+        <label class="field"><span>Endpoint URL</span><input id="custom-url" data-key="custom.baseUrl" placeholder="https://msxiaoxiao.xulvshi.workers.dev/v1" spellcheck="false"></label>
+        <div class="field"><label for="custom-key">API Key <em>(optional)</em></label>
+          <div class="secret"><input id="custom-key" type="password" data-key="custom.apiKey" placeholder="sk-…" autocomplete="off" spellcheck="false"></div></div>
+        <label class="field"><span>Model <em>(optional)</em></span><input id="custom-model" data-key="custom.model" list="custom-models" placeholder="tts-1" spellcheck="false"></label>
+        <div class="field">
+          <div class="field-header">
+            <label for="custom-voices">Voice</label>
+            <button type="button" class="link-action" id="custom-fetch-voices">拉取音色列表</button>
+          </div>
+          <select data-key="custom.voice" id="custom-voices"></select>
+          <span class="field-hint" id="custom-voices-hint"></span>
+        </div>
       </div>
 
       <div class="engine" data-engine="kokoro">
@@ -156,6 +173,7 @@
   </main>
 
   <datalist id="local-voices"></datalist>
+  <datalist id="custom-models"></datalist>
 
   <script type="module" src="options.js"></script>
 </body>

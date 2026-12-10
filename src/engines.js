@@ -121,6 +121,91 @@ async function openaiSpeech({ baseUrl, apiKey, model, voice, instructions }, tex
   }, label, options);
 }
 
+/** Normalizes a user-supplied custom endpoint URL to its base path (without trailing slashes or /audio/speech). */
+export function normalizeCustomBaseUrl(baseUrl) {
+  return String(baseUrl || '').trim().replace(/\/+$/, '').replace(/\/audio\/speech$/i, '');
+}
+
+/** Resolves the speech synthesis URL for a custom OpenAI-compatible endpoint. */
+export function customSpeechUrl(baseUrl) {
+  const trimmed = String(baseUrl || '').trim().replace(/\/+$/, '');
+  if (!trimmed) throw new Error('Custom: add an Endpoint URL in the extension settings.');
+  return /\/audio\/speech$/i.test(trimmed) ? trimmed : `${trimmed}/audio/speech`;
+}
+
+/**
+ * Parses a remote voice list payload into `{ [voiceId]: displayLabel }`, or returns null if empty/unsupported.
+ * Supports `{ voices: [...] }`, `{ data: [...] }`, and plain arrays of strings or voice objects
+ * (including OpenAI-compatible `{ id, name }` and Microsoft Edge-TTS `{ ShortName, LocalName, Locale, Gender }`).
+ */
+export function parseCustomVoices(payload) {
+  const list = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload?.voices)
+      ? payload.voices
+      : Array.isArray(payload?.data)
+        ? payload.data
+        : null;
+  if (!list || !list.length) return null;
+
+  const voices = {};
+  for (const item of list) {
+    if (typeof item === 'string') {
+      const id = item.trim();
+      if (id) voices[id] = id;
+    } else if (item && typeof item === 'object') {
+      const id = String(item.ShortName ?? item.voice_id ?? item.id ?? item.voice ?? item.value ?? item.name ?? '').trim();
+      if (!id) continue;
+      let label = '';
+      if (item.ShortName) {
+        const display = item.LocalName || item.DisplayName || item.FriendlyName || item.ShortName;
+        const meta = [item.Locale, item.Gender].filter(Boolean).join(' · ');
+        label = meta && !String(display).includes(item.Locale || '') ? `${display} (${meta})` : String(display);
+      } else {
+        label = String(item.label ?? item.name ?? item.FriendlyName ?? id).trim() || id;
+      }
+      voices[id] = label;
+    }
+  }
+  return Object.keys(voices).length ? voices : null;
+}
+
+/**
+ * Attempts to fetch available voices from a custom endpoint (`/audio/voices`, `/voices`, and root `/voices`).
+ * Falls back to `fallbackVoices` when the server does not expose a voice list.
+ */
+export async function fetchCustomVoices(baseUrl, apiKey, { fallbackVoices = {}, timeoutMs = 8000 } = {}) {
+  const base = normalizeCustomBaseUrl(baseUrl);
+  if (!base) return { source: 'preset', voices: { ...fallbackVoices } };
+
+  const candidates = [
+    `${base}/audio/voices`,
+    `${base}/voices`,
+  ];
+  const withoutV1 = base.replace(/\/v1$/i, '');
+  if (withoutV1 && withoutV1 !== base) candidates.push(`${withoutV1}/voices`);
+
+  const headers = {};
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+  for (const url of candidates) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { headers, signal: controller.signal });
+      if (!res.ok) continue;
+      const json = await res.json().catch(() => null);
+      const voices = parseCustomVoices(json);
+      if (voices) return { source: 'remote', voices, url };
+    } catch {
+      // Try next candidate URL; fall back to preset voices if all fail.
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return { source: 'preset', voices: { ...fallbackVoices } };
+}
+
 /** Wraps mono 16-bit PCM or Float32 samples in a WAV container. */
 export function toWav(samples, sampleRate) {
   const pcm = samples instanceof Int16Array ? samples : floatToInt16(samples);
@@ -197,6 +282,21 @@ export async function synthesize(settings, text, { onStatus } = {}) {
     }
     case 'localServer': {
       return openaiSpeech({ ...settings.localServer, instructions: '' }, text, 'Local server', { onStatus, timeouts: LOCAL_SERVER_TIMEOUTS });
+    }
+    case 'custom': {
+      const s = settings.custom || {};
+      const url = customSpeechUrl(s.baseUrl);
+      const body = {
+        model: s.model || 'tts-1',
+        voice: s.voice,
+        input: text,
+        response_format: 'mp3',
+      };
+      const headers = { 'Content-Type': 'application/json' };
+      if (s.apiKey) headers.Authorization = `Bearer ${s.apiKey}`;
+      return request(url, {
+        method: 'POST', headers, body: JSON.stringify(body),
+      }, 'Custom', { onStatus });
     }
     case 'elevenlabs': {
       const s = settings.elevenlabs;

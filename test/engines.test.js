@@ -152,3 +152,81 @@ test('Gemini: the JSON response is read through the same time limits', async (t)
   assert.equal(blob.type, 'audio/wav');
   assert.equal(blob.size, 44 + 4);
 });
+
+// --- Custom OpenAI-compatible engine & voice fetching ---------------------------------------------
+
+import { customSpeechUrl, fetchCustomVoices, normalizeCustomBaseUrl, parseCustomVoices } from '../src/engines.js';
+import { EDGE_TTS_VOICES } from '../src/settings.js';
+
+test('Custom: resolves speech URLs with or without /audio/speech and sends OpenAI-compatible request', async () => {
+  assert.equal(normalizeCustomBaseUrl('https://msxiaoxiao.xulvshi.workers.dev/v1/'), 'https://msxiaoxiao.xulvshi.workers.dev/v1');
+  assert.equal(normalizeCustomBaseUrl('https://msxiaoxiao.xulvshi.workers.dev/v1/audio/speech'), 'https://msxiaoxiao.xulvshi.workers.dev/v1');
+  assert.equal(customSpeechUrl('https://msxiaoxiao.xulvshi.workers.dev/v1'), 'https://msxiaoxiao.xulvshi.workers.dev/v1/audio/speech');
+  assert.equal(customSpeechUrl('https://msxiaoxiao.xulvshi.workers.dev/v1/audio/speech'), 'https://msxiaoxiao.xulvshi.workers.dev/v1/audio/speech');
+
+  const calls = fakeFetch(() => mp3());
+  const blob = await synthesize({
+    engine: 'custom',
+    custom: {
+      baseUrl: 'https://msxiaoxiao.xulvshi.workers.dev/v1',
+      apiKey: 'secret-token',
+      model: '',
+      voice: 'zh-CN-XiaoxiaoNeural',
+    },
+  }, '你好世界');
+  assert.equal(blob.size, 3);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://msxiaoxiao.xulvshi.workers.dev/v1/audio/speech');
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer secret-token');
+  assert.deepEqual(calls[0].body, {
+    model: 'tts-1',
+    voice: 'zh-CN-XiaoxiaoNeural',
+    input: '你好世界',
+    response_format: 'mp3',
+  });
+});
+
+test('Custom: omits Authorization when API key is empty and errors when Endpoint URL is missing', async () => {
+  const calls = fakeFetch(() => mp3());
+  await synthesize({
+    engine: 'custom',
+    custom: { baseUrl: 'https://msxiaoxiao.xulvshi.workers.dev/v1/audio/speech', apiKey: '', model: 'tts-1', voice: 'en-US-AriaNeural' },
+  }, 'Hello.');
+  assert.equal(calls[0].url, 'https://msxiaoxiao.xulvshi.workers.dev/v1/audio/speech');
+  assert.equal('Authorization' in calls[0].init.headers, false);
+
+  await assert.rejects(
+    synthesize({ engine: 'custom', custom: { baseUrl: '', apiKey: '', model: 'tts-1', voice: 'zh-CN-XiaoxiaoNeural' } }, 'Hi'),
+    /Custom: add an Endpoint URL/,
+  );
+});
+
+test('Custom: parses remote voice payloads and falls back to Edge-TTS preset voices when unsupported', async () => {
+  assert.deepEqual(parseCustomVoices({ voices: ['zh-CN-XiaoxiaoNeural', 'en-US-AriaNeural'] }), {
+    'zh-CN-XiaoxiaoNeural': 'zh-CN-XiaoxiaoNeural',
+    'en-US-AriaNeural': 'en-US-AriaNeural',
+  });
+  assert.deepEqual(parseCustomVoices([
+    { ShortName: 'zh-CN-XiaoxiaoNeural', LocalName: '晓晓', Locale: 'zh-CN', Gender: 'Female' },
+  ]), {
+    'zh-CN-XiaoxiaoNeural': '晓晓 (zh-CN · Female)',
+  });
+  assert.equal(parseCustomVoices({ voices: [] }), null);
+
+  // Remote voice list succeeds on /voices when /audio/voices returns 404.
+  fakeFetch((url) => (url.endsWith('/v1/voices')
+    ? new Response(JSON.stringify({ voices: [{ id: 'zh-CN-YunxiNeural', name: 'Yunxi' }] }), { status: 200 })
+    : new Response('Not found', { status: 404 })));
+  const remote = await fetchCustomVoices('https://msxiaoxiao.xulvshi.workers.dev/v1', 'k', { fallbackVoices: EDGE_TTS_VOICES });
+  assert.equal(remote.source, 'remote');
+  assert.deepEqual(remote.voices, { 'zh-CN-YunxiNeural': 'Yunxi' });
+
+  // Falls back to Edge-TTS preset Chinese & English voices when no voice endpoint exists.
+  fakeFetch(() => new Response('Not found', { status: 404 }));
+  const fallback = await fetchCustomVoices('https://msxiaoxiao.xulvshi.workers.dev/v1', '', { fallbackVoices: EDGE_TTS_VOICES });
+  assert.equal(fallback.source, 'preset');
+  assert.ok('zh-CN-XiaoxiaoNeural' in fallback.voices);
+  assert.ok('en-US-AriaNeural' in fallback.voices);
+  assert.ok('en-GB-SoniaNeural' in fallback.voices);
+  assert.ok('en-US-AvaMultilingualNeural' in fallback.voices);
+});

@@ -1,6 +1,7 @@
 import {
-  getSettings, saveSettings, ENGINE_ORIGINS, PENDING_ENGINE_KEY, OPENAI_VOICES, GEMINI_VOICES, KITTEN_VOICES, KOKORO_VOICES, SUPERTONIC_VOICES, SUPERTONIC_LANGUAGES,
+  getSettings, saveSettings, ENGINE_ORIGINS, PENDING_ENGINE_KEY, EDGE_TTS_VOICES, OPENAI_VOICES, GEMINI_VOICES, KITTEN_VOICES, KOKORO_VOICES, SUPERTONIC_VOICES, SUPERTONIC_LANGUAGES,
 } from './settings.js';
+import { fetchCustomVoices, normalizeCustomBaseUrl } from './engines.js';
 import { PAGE_SHORTCUTS, shortcutKeys } from './shortcuts.js';
 import { enhanceSelects } from './select.js';
 
@@ -12,12 +13,26 @@ const ENGINE_SERVICES = {
   elevenlabs: 'ElevenLabs',
   gemini: 'Google Gemini',
   openrouter: 'OpenRouter',
+  custom: 'your custom endpoint',
   localServer: 'your local server',
 };
-const CLOUD_ENGINES = new Set(['openai', 'elevenlabs', 'gemini', 'openrouter']);
+const CLOUD_ENGINES = new Set(['openai', 'elevenlabs', 'gemini', 'openrouter', 'custom']);
+
+function originsForEngine(engine) {
+  if (engine === 'custom') {
+    const raw = settings?.custom?.baseUrl?.trim();
+    if (!raw) return null;
+    try {
+      const { protocol, origin } = new URL(raw);
+      if (protocol === 'http:' || protocol === 'https:') return [`${origin}/*`];
+    } catch {}
+    return null;
+  }
+  return ENGINE_ORIGINS[engine];
+}
 
 async function ensureEngineAccess(engine) {
-  const origins = ENGINE_ORIGINS[engine];
+  const origins = originsForEngine(engine);
   if (!origins) return true;
   if (await chrome.permissions.contains({ origins })) return true;
   // Chrome closes the popup while it asks, so this page may not see the answer: save what's been
@@ -290,6 +305,55 @@ function showEngine() {
 }
 
 let voiceErrorShown = false; // only clear the status line if this loader set it
+let customVoicesRequestId = 0;
+
+async function loadCustomVoices() {
+  const reqId = ++customVoicesRequestId;
+  const btn = $('#custom-fetch-voices');
+  const hint = $('#custom-voices-hint');
+  const baseUrl = settings.custom.baseUrl;
+  const apiKey = settings.custom.apiKey;
+  if (btn) btn.disabled = true;
+  if (hint) hint.textContent = baseUrl ? '正在拉取音色列表…' : `已加载预设 Edge-TTS 中英文音色列表 (${Object.keys(EDGE_TTS_VOICES).length} 个)`;
+
+  try {
+    const base = normalizeCustomBaseUrl(baseUrl);
+    const headers = apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
+    const modelsPromise = base
+      ? fetch(`${base}/models`, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      : Promise.resolve(null);
+
+    const [result, modelsJson] = await Promise.all([
+      fetchCustomVoices(baseUrl, apiKey, { fallbackVoices: EDGE_TTS_VOICES }),
+      modelsPromise,
+    ]);
+    if (reqId !== customVoicesRequestId) return;
+
+    const voiceIds = Object.keys(result.voices);
+    if (!settings.custom.voice && voiceIds.length) {
+      settings.custom.voice = voiceIds[0];
+      scheduleSave();
+    }
+    fillSelect($('#custom-voices'), result.voices, settings.custom.voice);
+
+    if (Array.isArray(modelsJson?.data)) {
+      const ids = modelsJson.data.map((m) => m.id).filter(Boolean);
+      if (ids.length) $('#custom-models').replaceChildren(...ids.map((id) => new Option(id)));
+    }
+
+    if (hint) {
+      if (result.source === 'remote') {
+        hint.textContent = `已从服务端拉取 ${voiceIds.length} 个音色`;
+      } else if (base) {
+        hint.textContent = `服务端不支持拉取音色，已使用预设 Edge-TTS 中英文音色列表 (${voiceIds.length} 个)`;
+      } else {
+        hint.textContent = `已加载预设 Edge-TTS 中英文音色列表 (${voiceIds.length} 个)`;
+      }
+    }
+  } finally {
+    if (reqId === customVoicesRequestId && btn) btn.disabled = false;
+  }
+}
 
 async function loadDynamicVoices() {
   try {
@@ -310,6 +374,8 @@ async function loadDynamicVoices() {
         const ids = data.map((m) => m.id).filter(Boolean);
         if (ids.length) fillSelect($('#local-models'), Object.fromEntries(ids.map((id) => [id, id])), settings.localServer.model);
       }
+    } else if (settings.engine === 'custom') {
+      await loadCustomVoices();
     } else if (settings.engine === 'openrouter') {
       await showOpenRouterModels();
     } else if (settings.engine === 'system') {
@@ -319,7 +385,7 @@ async function loadDynamicVoices() {
     if (voiceErrorShown) setStatus('');
     voiceErrorShown = false;
   } catch (e) {
-    if (settings.engine !== 'localServer') {
+    if (settings.engine !== 'localServer' && settings.engine !== 'custom') {
       setStatus(`Couldn't load voices: ${e.message}`, true);
       voiceErrorShown = true;
     }
@@ -339,6 +405,7 @@ async function init() {
 
   fillSelect($('#openai-voices'), Object.fromEntries(OPENAI_VOICES.map((v) => [v, v])), settings.openai.voice);
   fillSelect($('#gemini-voices'), Object.fromEntries(GEMINI_VOICES.map((v) => [v, v])), settings.gemini.voice);
+  fillSelect($('#custom-voices'), EDGE_TTS_VOICES, settings.custom.voice);
   fillSelect($('#kokoro-voices'), KOKORO_VOICES, settings.kokoro.voice);
   fillSelect($('#supertonic-voices'), SUPERTONIC_VOICES, settings.supertonic.voice);
   fillSelect($('#kitten-voices'), KITTEN_VOICES, settings.kitten.voice);
@@ -358,6 +425,7 @@ async function init() {
   // The local server's own model list is loaded once it's reachable (see loadDynamicVoices).
   fillSelect($('#local-models'), { [settings.localServer.model]: settings.localServer.model }, settings.localServer.model);
   addRevealButtons();
+  $('#custom-fetch-voices').onclick = () => loadCustomVoices();
 
   $('#engine').value = settings.engine;
   $('#engine').onchange = async () => {
