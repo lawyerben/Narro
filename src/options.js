@@ -1,7 +1,6 @@
 import {
-  getSettings, saveSettings, ENGINE_ORIGINS, PENDING_ENGINE_KEY, EDGE_TTS_VOICES, OPENAI_VOICES, GEMINI_VOICES, KITTEN_VOICES, KOKORO_VOICES, SUPERTONIC_VOICES, SUPERTONIC_LANGUAGES,
+  getSettings, saveSettings, ENGINE_ORIGINS, PENDING_ENGINE_KEY, EDGE_TTS_VOICES, OPENAI_VOICES, GEMINI_VOICES,
 } from './settings.js';
-import { fetchCustomVoices, normalizeCustomBaseUrl } from './engines.js';
 import { PAGE_SHORTCUTS, shortcutKeys } from './shortcuts.js';
 import { enhanceSelects } from './select.js';
 
@@ -14,7 +13,6 @@ const ENGINE_SERVICES = {
   gemini: 'Google Gemini',
   openrouter: 'OpenRouter',
   custom: 'your custom endpoint',
-  localServer: 'your local server',
 };
 const CLOUD_ENGINES = new Set(['openai', 'elevenlabs', 'gemini', 'openrouter', 'custom']);
 
@@ -215,84 +213,6 @@ async function loadModels() {
   }
 }
 
-// --- Download size and memory of the in-browser models (models.json "local") ---
-
-// Auto runs Kokoro and Supertonic on WebGPU when the browser offers an adapter, as the voice worker
-// decides (local-worker.js useWebGpu), so the sizes shown are the ones that will download.
-let webGpuAvailable = false;
-async function detectWebGpu() {
-  // Don't hold up the popup if the GPU is slow to answer.
-  const timeout = new Promise((resolve) => setTimeout(resolve, 1000, null));
-  webGpuAvailable = 'gpu' in navigator && !!(await Promise.race([navigator.gpu.requestAdapter().catch(() => null), timeout]));
-}
-const deviceFor = (engine) => {
-  const device = settings[engine].device;
-  return device === 'auto' ? (webGpuAvailable ? 'webgpu' : 'wasm') : device;
-};
-
-// The model the current settings use: the device's build for Kokoro and Supertonic, the chosen Piper
-// voice, or Kitten's one model.
-function localSize(local, engine) {
-  const spec = local?.[engine];
-  if (engine === 'piper') return spec?.[settings.piper.voice];
-  return engine === 'kitten' ? spec : spec?.[deviceFor(engine)];
-}
-
-function fillSpecs(list, rows) {
-  list.replaceChildren(...rows.map(([term, value]) => {
-    const row = document.createElement('div');
-    const dt = document.createElement('dt');
-    const dd = document.createElement('dd');
-    dt.textContent = term;
-    dd.textContent = value;
-    row.append(dt, dd);
-    return row;
-  }));
-}
-
-const PEAK = 'at its peak while reading, for all of Narro';
-
-function renderLocalSpecs(local) {
-  for (const engine of ['kokoro', 'supertonic']) {
-    const size = localSize(local, engine);
-    if (!size) continue;
-    const device = deviceFor(engine) === 'webgpu' ? 'WebGPU' : 'CPU';
-    const auto = settings[engine].device === 'auto' ? ` (Auto uses ${device} on this computer)` : '';
-    const parameters = local[engine].parameters;
-    fillSpecs($(`#${engine}-specs`), [
-      ['Download', `${size.downloadMB} MB, the ${device} model${auto}`],
-      ['Memory', `About ${size.memoryMB} MB ${PEAK}`],
-      ['Model', `${parameters[0].toUpperCase()}${parameters.slice(1)} parameters`],
-    ]);
-  }
-  const kitten = localSize(local, 'kitten');
-  if (kitten) {
-    fillSpecs($('#kitten-specs'), [
-      ['Download', `${kitten.downloadMB} MB, all 8 voices`],
-      ['Memory', `About ${kitten.memoryMB} MB ${PEAK}`],
-      ['Model', `${kitten.parameters[0].toUpperCase()}${kitten.parameters.slice(1)} parameters`],
-    ]);
-  }
-  const voice = localSize(local, 'piper');
-  fillSpecs($('#piper-specs'), voice ? [
-    ['Download', `${voice.downloadMB} MB for this voice`],
-    ['Memory', `About ${voice.memoryMB} MB ${PEAK}`],
-  ] : []);
-}
-
-// The engine list and the Piper voice list show sizes as a second line under each choice.
-function labelLocalSizes(local) {
-  for (const engine of ['kokoro', 'supertonic', 'piper', 'kitten']) {
-    const size = localSize(local, engine);
-    const option = $(`#engine option[value="${engine}"]`);
-    if (size && option) option.dataset.detail = `Download ${size.downloadMB} MB · Memory about ${size.memoryMB} MB`;
-  }
-  for (const option of $('#piper-voices').options) {
-    const size = local?.piper?.[option.value];
-    if (size) option.dataset.detail = `${size.downloadMB} MB download`;
-  }
-}
-
 function setStatus(text, isError = false) {
   $('#status').textContent = text;
   $('#status').classList.toggle('error', isError);
@@ -305,55 +225,6 @@ function showEngine() {
 }
 
 let voiceErrorShown = false; // only clear the status line if this loader set it
-let customVoicesRequestId = 0;
-
-async function loadCustomVoices() {
-  const reqId = ++customVoicesRequestId;
-  const btn = $('#custom-fetch-voices');
-  const hint = $('#custom-voices-hint');
-  const baseUrl = settings.custom.baseUrl;
-  const apiKey = settings.custom.apiKey;
-  if (btn) btn.disabled = true;
-  if (hint) hint.textContent = baseUrl ? '正在拉取音色列表…' : `已加载预设 Edge-TTS 中英文音色列表 (${Object.keys(EDGE_TTS_VOICES).length} 个)`;
-
-  try {
-    const base = normalizeCustomBaseUrl(baseUrl);
-    const headers = apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
-    const modelsPromise = base
-      ? fetch(`${base}/models`, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
-      : Promise.resolve(null);
-
-    const [result, modelsJson] = await Promise.all([
-      fetchCustomVoices(baseUrl, apiKey, { fallbackVoices: EDGE_TTS_VOICES }),
-      modelsPromise,
-    ]);
-    if (reqId !== customVoicesRequestId) return;
-
-    const voiceIds = Object.keys(result.voices);
-    if (!settings.custom.voice && voiceIds.length) {
-      settings.custom.voice = voiceIds[0];
-      scheduleSave();
-    }
-    fillSelect($('#custom-voices'), result.voices, settings.custom.voice);
-
-    if (Array.isArray(modelsJson?.data)) {
-      const ids = modelsJson.data.map((m) => m.id).filter(Boolean);
-      if (ids.length) $('#custom-models').replaceChildren(...ids.map((id) => new Option(id)));
-    }
-
-    if (hint) {
-      if (result.source === 'remote') {
-        hint.textContent = `已从服务端拉取 ${voiceIds.length} 个音色`;
-      } else if (base) {
-        hint.textContent = `服务端不支持拉取音色，已使用预设 Edge-TTS 中英文音色列表 (${voiceIds.length} 个)`;
-      } else {
-        hint.textContent = `已加载预设 Edge-TTS 中英文音色列表 (${voiceIds.length} 个)`;
-      }
-    }
-  } finally {
-    if (reqId === customVoicesRequestId && btn) btn.disabled = false;
-  }
-}
 
 async function loadDynamicVoices() {
   try {
@@ -362,20 +233,6 @@ async function loadDynamicVoices() {
       if (!res.ok) throw new Error(`ElevenLabs ${res.status}`);
       const { voices } = await res.json();
       fillSelect($('#elevenlabs-voices'), Object.fromEntries(voices.map((v) => [v.voice_id, v.name])), settings.elevenlabs.voiceId);
-    } else if (settings.engine === 'localServer') {
-      const base = settings.localServer.baseUrl.replace(/\/+$/, '');
-      const [voicesRes, modelsRes] = await Promise.all([fetch(`${base}/audio/voices`).catch(() => null), fetch(`${base}/models`).catch(() => null)]);
-      if (voicesRes?.ok) {
-        const { voices = [] } = await voicesRes.json();
-        $('#local-voices').replaceChildren(...voices.map((v) => new Option(typeof v === 'string' ? v : v.id ?? v.name)));
-      }
-      if (modelsRes?.ok) {
-        const { data = [] } = await modelsRes.json();
-        const ids = data.map((m) => m.id).filter(Boolean);
-        if (ids.length) fillSelect($('#local-models'), Object.fromEntries(ids.map((id) => [id, id])), settings.localServer.model);
-      }
-    } else if (settings.engine === 'custom') {
-      await loadCustomVoices();
     } else if (settings.engine === 'openrouter') {
       await showOpenRouterModels();
     } else if (settings.engine === 'system') {
@@ -385,10 +242,8 @@ async function loadDynamicVoices() {
     if (voiceErrorShown) setStatus('');
     voiceErrorShown = false;
   } catch (e) {
-    if (settings.engine !== 'localServer' && settings.engine !== 'custom') {
-      setStatus(`Couldn't load voices: ${e.message}`, true);
-      voiceErrorShown = true;
-    }
+    setStatus(`Couldn't load voices: ${e.message}`, true);
+    voiceErrorShown = true;
   }
 }
 
@@ -406,10 +261,6 @@ async function init() {
   fillSelect($('#openai-voices'), Object.fromEntries(OPENAI_VOICES.map((v) => [v, v])), settings.openai.voice);
   fillSelect($('#gemini-voices'), Object.fromEntries(GEMINI_VOICES.map((v) => [v, v])), settings.gemini.voice);
   fillSelect($('#custom-voices'), EDGE_TTS_VOICES, settings.custom.voice);
-  fillSelect($('#kokoro-voices'), KOKORO_VOICES, settings.kokoro.voice);
-  fillSelect($('#supertonic-voices'), SUPERTONIC_VOICES, settings.supertonic.voice);
-  fillSelect($('#kitten-voices'), KITTEN_VOICES, settings.kitten.voice);
-  fillSelect($('#supertonic-languages'), SUPERTONIC_LANGUAGES, settings.supertonic.language);
   fillSelect($('#elevenlabs-voices'), { [settings.elevenlabs.voiceId]: 'George (default) — add API key to list voices' }, settings.elevenlabs.voiceId);
   const models = await loadModels();
   fillSelect($('#openai-models'), models.openai || {}, settings.openai.model);
@@ -418,14 +269,7 @@ async function init() {
   // Until OpenRouter's list loads, show the saved choices.
   fillSelect($('#openrouter-models'), { [settings.openrouter.model]: settings.openrouter.model }, settings.openrouter.model);
   fillOpenRouterVoices();
-  fillSelect($('#piper-voices'), models.piper || {}, settings.piper.voice);
-  await detectWebGpu();
-  labelLocalSizes(models.local);
-  renderLocalSpecs(models.local);
-  // The local server's own model list is loaded once it's reachable (see loadDynamicVoices).
-  fillSelect($('#local-models'), { [settings.localServer.model]: settings.localServer.model }, settings.localServer.model);
   addRevealButtons();
-  $('#custom-fetch-voices').onclick = () => loadCustomVoices();
 
   $('#engine').value = settings.engine;
   $('#engine').onchange = async () => {
@@ -454,14 +298,10 @@ async function init() {
       }
       if (key === 'openai.model') updateStyleField();
       if (key === 'openrouter.model') fillOpenRouterVoices();
-      if (/^(kokoro|supertonic)\.device$|^piper\.voice$/.test(key)) {
-        labelLocalSizes(models.local);
-        renderLocalSpecs(models.local);
-      }
       scheduleSave();
     });
-    // Refresh voice lists once a key or server URL is entered.
-    if (/apiKey|baseUrl/.test(key)) el.addEventListener('change', loadDynamicVoices);
+    // Refresh voice lists once an API key is entered.
+    if (/apiKey/.test(key)) el.addEventListener('change', loadDynamicVoices);
   }
   $('#rate-out').textContent = `${settings.rate.toFixed(1)}×`;
   updateRangeFill($('input[type=range]'));

@@ -8,8 +8,6 @@
     "text-to-speech",
     "tts",
     "read-aloud",
-    "kokoro",
-    "piper",
     "accessibility"
   ],
   "homepage": "https://github.com/swrdfish/Narro",
@@ -34,7 +32,6 @@
   },
   "dependencies": {
     "@tesseract.js-data/eng": "^1.0.0",
-    "kokoro-js": "^1.2.1",
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {

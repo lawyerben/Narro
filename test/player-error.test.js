@@ -81,12 +81,14 @@ test('clicking an error opens details with clickable links and the raw response'
   }
 });
 
-test('non-error status text is not clickable and has no details', async () => {
+test('non-error status text is not clickable, has no details, and hides model/voice label when idle', async () => {
   const context = fixture();
   try {
     context.message({ type: 'control', action: 'toggle' });
     await wait(400);
     const info = context.root().querySelector('.info');
+    assert.equal(info.hidden, true);
+    assert.equal(info.querySelector('.text').textContent, '');
     assert.equal(info.classList.contains('error'), false);
     assert.equal(info.getAttribute('role'), null);
     info.dispatchEvent(new context.window.MouseEvent('click', { bubbles: true }));

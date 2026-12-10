@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS } from '../src/settings.js';
 
 const models = JSON.parse(readFileSync(new URL('../src/models.json', import.meta.url), 'utf8'));
 
-for (const engine of ['openai', 'elevenlabs', 'gemini', 'piper']) {
+for (const engine of ['openai', 'elevenlabs', 'gemini']) {
   test(`models.json lists ${engine} models as { id: label }`, () => {
     const list = models[engine];
     assert.ok(list && typeof list === 'object' && !Array.isArray(list), `"${engine}" must be an object`);
@@ -18,30 +18,8 @@ for (const engine of ['openai', 'elevenlabs', 'gemini', 'piper']) {
     }
   });
 
-  test(`models.json includes the default ${engine} ${engine === 'piper' ? 'voice' : 'model'}`, () => {
-    const id = engine === 'piper' ? DEFAULT_SETTINGS.piper.voice : DEFAULT_SETTINGS[engine].model;
+  test(`models.json includes the default ${engine} model`, () => {
+    const id = DEFAULT_SETTINGS[engine].model;
     assert.ok(id in models[engine], `default "${id}" is missing`);
   });
 }
-
-test('Piper voice ids follow piper-voices naming (lang-speaker-quality)', () => {
-  for (const id of Object.keys(models.piper)) assert.match(id, /^[a-z]{2,3}_[A-Z]{2}-[a-z0-9_]+-(x_low|low|medium|high)$/, id);
-});
-
-test('models.json gives the download size and memory of every in-browser model', () => {
-  const sizes = (entry, name) => {
-    assert.ok(entry, `${name} is missing`);
-    for (const field of ['downloadMB', 'memoryMB']) assert.ok(Number.isFinite(entry[field]) && entry[field] > 0, `${name}.${field}`);
-  };
-  for (const engine of ['kokoro', 'supertonic']) {
-    const spec = models.local[engine];
-    assert.ok(typeof spec?.parameters === 'string' && spec.parameters, `local.${engine}.parameters`);
-    for (const device of ['wasm', 'webgpu']) sizes(spec[device], `local.${engine}.${device}`);
-  }
-  for (const id of Object.keys(models.piper)) sizes(models.local.piper[id], `local.piper["${id}"]`);
-});
-
-test('models.json gives Kitten TTS its download size, memory and parameters', () => {
-  const kitten = models.local.kitten;
-  assert.ok(kitten.downloadMB > 0 && kitten.memoryMB > 0 && kitten.parameters, 'local.kitten');
-});

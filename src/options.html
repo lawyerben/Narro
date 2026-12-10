@@ -36,14 +36,9 @@
             <option value="elevenlabs">ElevenLabs</option>
             <option value="gemini">Google Gemini</option>
             <option value="openrouter">OpenRouter (many providers)</option>
-            <option value="custom">自定义</option>
+            <option value="custom">custom</option>
           </optgroup>
           <optgroup label="Local">
-            <option value="kokoro">Kokoro — runs in your browser</option>
-            <option value="supertonic">Supertonic — runs in your browser</option>
-            <option value="piper">Piper — runs in your browser</option>
-            <option value="kitten">Kitten TTS Nano — runs in your browser</option>
-            <option value="localServer">Local server (OpenAI-compatible)</option>
             <option value="system">System voices</option>
           </optgroup>
         </select>
@@ -83,67 +78,11 @@
       </div>
 
       <div class="engine" data-engine="custom">
-        <p class="note">使用任意兼容 OpenAI <code>/audio/speech</code> 接口的自定义 TTS 服务（如 Edge-TTS Worker）。支持自动拉取音色列表，若服务端不支持拉取则自动回退到 Microsoft Edge-TTS Natural Online 中英文预设音色列表。</p>
         <label class="field"><span>Endpoint URL</span><input id="custom-url" data-key="custom.baseUrl" placeholder="https://msxiaoxiao.xulvshi.workers.dev/v1" spellcheck="false"></label>
         <div class="field"><label for="custom-key">API Key <em>(optional)</em></label>
           <div class="secret"><input id="custom-key" type="password" data-key="custom.apiKey" placeholder="sk-…" autocomplete="off" spellcheck="false"></div></div>
-        <label class="field"><span>Model <em>(optional)</em></span><input id="custom-model" data-key="custom.model" list="custom-models" placeholder="tts-1" spellcheck="false"></label>
-        <div class="field">
-          <div class="field-header">
-            <label for="custom-voices">Voice</label>
-            <button type="button" class="link-action" id="custom-fetch-voices">拉取音色列表</button>
-          </div>
-          <select data-key="custom.voice" id="custom-voices"></select>
-          <span class="field-hint" id="custom-voices-hint"></span>
-        </div>
-      </div>
-
-      <div class="engine" data-engine="kokoro">
-        <p class="note">Kokoro-82M runs entirely on your machine. The first use downloads the model; after that it works offline.</p>
-        <dl class="specs" id="kokoro-specs"></dl>
-        <label class="field"><span>Voice</span><select data-key="kokoro.voice" id="kokoro-voices"></select></label>
-        <label class="field"><span>Device</span>
-          <select data-key="kokoro.device">
-            <option value="auto">Auto (WebGPU if available)</option>
-            <option value="webgpu">WebGPU</option>
-            <option value="wasm">CPU (WASM)</option>
-          </select>
-        </label>
-      </div>
-
-      <div class="engine" data-engine="supertonic">
-        <p class="note">Supertonic 2 by Supertone runs on your machine and speaks English, Spanish, French, Portuguese and Korean. The first use downloads the model; after that it works offline. Model licence: OpenRAIL.</p>
-        <dl class="specs" id="supertonic-specs"></dl>
-        <label class="field"><span>Voice</span><select data-key="supertonic.voice" id="supertonic-voices"></select></label>
-        <label class="field"><span>Language</span><select data-key="supertonic.language" id="supertonic-languages"></select></label>
-        <label class="field"><span>Device</span>
-          <select data-key="supertonic.device">
-            <option value="auto">Auto (WebGPU if available)</option>
-            <option value="webgpu">WebGPU</option>
-            <option value="wasm">CPU (WASM)</option>
-          </select>
-        </label>
-      </div>
-
-      <div class="engine" data-engine="piper">
-        <p class="note">Piper voices run on your machine. Each voice downloads once and then works offline. Voices come from rhasspy/piper-voices; each has its own licence on its model card.</p>
-        <dl class="specs" id="piper-specs"></dl>
-        <label class="field"><span>Voice</span><select data-key="piper.voice" id="piper-voices"></select></label>
-      </div>
-
-      <div class="engine" data-engine="kitten">
-        <p class="note">Kitten TTS Nano 0.8 by KittenML is a small English model that runs on your machine. The first use downloads it; after that it works offline. Model licence: Apache 2.0.</p>
-        <dl class="specs" id="kitten-specs"></dl>
-        <label class="field"><span>Voice</span><select data-key="kitten.voice" id="kitten-voices"></select></label>
-      </div>
-
-      <div class="engine" data-engine="localServer">
-        <p class="note">Point at any server exposing <code>/v1/audio/speech</code>, e.g. Kokoro-FastAPI, Orpheus-FastAPI or LocalAI.</p>
-        <label class="field"><span>Base URL</span><input data-key="localServer.baseUrl" placeholder="http://localhost:8880/v1" spellcheck="false"></label>
-        <label class="field"><span>Model</span><select data-key="localServer.model" id="local-models"></select></label>
-        <label class="field"><span>Voice</span><input data-key="localServer.voice" list="local-voices" spellcheck="false"></label>
-        <div class="field"><label for="local-key">API key <em>(optional)</em></label>
-          <div class="secret"><input id="local-key" type="password" data-key="localServer.apiKey" autocomplete="off" spellcheck="false"></div></div>
+        <label class="field"><span>Model <em>(optional)</em></span><input id="custom-model" data-key="custom.model" placeholder="tts-1" spellcheck="false"></label>
+        <label class="field"><span>Voice</span><select data-key="custom.voice" id="custom-voices"></select></label>
       </div>
 
       <div class="engine" data-engine="system">
@@ -171,9 +110,6 @@
       <p id="status" role="status"></p>
     </footer>
   </main>
-
-  <datalist id="local-voices"></datalist>
-  <datalist id="custom-models"></datalist>
 
   <script type="module" src="options.js"></script>
 </body>

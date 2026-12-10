@@ -1,7 +1,7 @@
 // Content script: builds the reading list, drives sentence-by-sentence playback,
 // highlights the current sentence and shows the floating player.
 import { buildSentences, findContentRoot, sentenceAt } from './text.js';
-import { getSettings, saveSettings, ENGINES, EDGE_TTS_VOICES, KITTEN_VOICES, KOKORO_VOICES, SUPERTONIC_VOICES } from './settings.js';
+import { getSettings, saveSettings } from './settings.js';
 import { createKindleReader, isKindleUrl, visualSentenceAt } from './kindle.js';
 import { chunkBounds, chunkEnd, chunkText, sentenceAtFraction, sentenceEndFraction, startsNewBlock } from './chunks.js';
 import { pageKey, loadPosition, savePosition, clearPosition, findPosition } from './positions.js';
@@ -710,25 +710,6 @@ function main() {
   });
 }
 
-function voiceLabel(settings) {
-  if (!settings) return '';
-  const engine = settings.engine;
-  const name = { openai: 'OpenAI', elevenlabs: 'ElevenLabs', gemini: 'Gemini', openrouter: 'OpenRouter', custom: '自定义', kokoro: 'Kokoro', supertonic: 'Supertonic', piper: 'Piper', kitten: 'Kitten TTS', localServer: 'Local server', system: 'System voice' }[engine] || engine;
-  const voice = {
-    openai: settings.openai?.voice,
-    gemini: settings.gemini?.voice,
-    openrouter: settings.openrouter?.voice,
-    custom: EDGE_TTS_VOICES[settings.custom?.voice] || settings.custom?.voice,
-    kokoro: KOKORO_VOICES[settings.kokoro?.voice]?.replace(/ \(.*\)$/, ''),
-    supertonic: SUPERTONIC_VOICES[settings.supertonic?.voice],
-    piper: settings.piper?.voice?.split('-').slice(1, -1).join(' ').replace(/_/g, ' '),
-    kitten: KITTEN_VOICES[settings.kitten?.voice]?.replace(/ \(.*\)$/, ''),
-    localServer: settings.localServer?.voice,
-    system: settings.system?.voiceName,
-  }[engine];
-  return voice ? `${name} · ${voice}` : name;
-}
-
 function createPlayer(h) {
   const host = document.createElement('div');
   host.id = 'ai-reader-host';
@@ -775,8 +756,9 @@ function createPlayer(h) {
       .buffer { position: relative; width: 4px; height: 18px; margin: 0 1px 0 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
       .buffer b { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: var(--muted); transition: height .3s ease; }
       .buffer.off { visibility: hidden; }
-      /* Fixed size so status changes never resize (and re-center) the bar. */
-      .info { width: 205px; height: 32px; padding: 0 6px; display: flex; align-items: center; color: var(--muted); font-size: 12px; line-height: 1.3; transition: opacity .14s ease; }
+      /* Only shown when there is a status or error message, keeping the bar compact. */
+      .info { max-width: 205px; height: 32px; padding: 0 6px; display: flex; align-items: center; color: var(--muted); font-size: 12px; line-height: 1.3; transition: opacity .14s ease; }
+      .info[hidden] { display: none; }
       .info .text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
       .info.fading { opacity: 0; }
       .info.placeholder { opacity: .75; }
@@ -835,7 +817,7 @@ function createPlayer(h) {
       <span class="sep"></span>
       <span class="viz" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
       <span class="buffer" role="meter" aria-label="Buffered speech" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><b></b></span>
-      <span class="info"><span class="text"></span></span>
+      <span class="info" hidden><span class="text"></span></span>
       <button class="pick" title="Choose where to start: click any sentence"><svg viewBox="0 0 24 24"><path d="M11 2h2v4h-2zm0 16h2v4h-2zM2 11h4v2H2zm16 0h4v2h-4zm-6-4a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></button>
       <button class="settings" title="Settings"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.7c-.6.3-1.2.6-1.7 1l-2.5-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1c.5.4 1.1.7 1.7 1l.4 2.7h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
       <button class="close" title="Stop and close"><svg viewBox="0 0 24 24"><path d="M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7l-1.4-1.4L9.2 12 2.9 5.7l1.4-1.4 6.3 6.3 6.3-6.3z" transform="translate(1.4 0)"/></svg></button>
@@ -1027,17 +1009,18 @@ function createPlayer(h) {
   function placeholder() {
     const s = h.getState();
     if (s.sourceInfo && s.status !== 'idle') return s.sourceInfo;
-    return voiceLabel(s.settings) || 'Ready';
+    return '';
   }
-  // Cross-fades the status text to the latest message (or the placeholder).
+  // Cross-fades the status text to the latest message, or hides the box when idle.
   function paintInfo() {
     const box = $('.info');
     const text = info.text || placeholder();
-    const classes = { error: info.isError, placeholder: !info.text };
-    if (box.dataset.shown === text && Object.entries(classes).every(([name, on]) => box.classList.contains(name) === on)) return;
+    const classes = { error: info.isError, placeholder: !info.text && !!text };
+    if (box.dataset.shown === text && box.hidden === !text && Object.entries(classes).every(([name, on]) => box.classList.contains(name) === on)) return;
     box.dataset.shown = text;
     const apply = () => {
       box.querySelector('.text').textContent = text;
+      box.hidden = !text;
       for (const [name, on] of Object.entries(classes)) box.classList.toggle(name, on);
       box.classList.remove('fading');
       if (info.isError) {
@@ -1055,7 +1038,7 @@ function createPlayer(h) {
     if (!info.isError) closeDetails();
     clearTimeout(fadeTimer);
     const shown = box.querySelector('.text').textContent;
-    if (!shown || info.isError) return apply(); // first paint and errors: no fade
+    if (!shown || !text || info.isError) return apply(); // first paint, clearing, and errors: no fade
     // A progress update ("…41%" → "…42%") changes in place; fading every step would flicker.
     const shape = (value) => value.replace(/\d+/g, '#');
     if (shape(shown) === shape(text) && !box.classList.contains('placeholder') === !classes.placeholder) return apply();
@@ -1160,7 +1143,6 @@ function createPlayer(h) {
       $('.rate').textContent = `${s.rate.toFixed(1)}×`;
       $('.pick').classList.toggle('active', s.picking);
       $('.buffer').classList.toggle('off', s.settings?.engine === 'system'); // speaks as it goes
-      if (s.settings) $('.settings').title = `Settings — voice: ${ENGINES[s.settings.engine]?.label}`;
       if (!info.text) paintInfo(); // the placeholder may have changed
     },
     setInfo(text, isError = false, detail = '') {

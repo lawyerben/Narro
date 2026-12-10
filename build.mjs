@@ -5,7 +5,6 @@ const watch = process.argv.includes('--watch');
 const out = 'dist';
 
 rmSync(out, { recursive: true, force: true });
-mkdirSync(`${out}/ort`, { recursive: true });
 mkdirSync(`${out}/ocr`, { recursive: true });
 
 // The libraries fall back to loading their code from a CDN when no path is set. Narro always sets
@@ -13,15 +12,13 @@ mkdirSync(`${out}/ocr`, { recursive: true });
 // fallbacks are rewritten to the copies shipped in the extension.
 const CDN = /https:\/\/(cdn\.jsdelivr\.net|unpkg\.com|cdnjs\.cloudflare\.com)\//;
 const LOCAL_FALLBACKS = [
-  // transformers.js: ONNX Runtime's wasm files
-  [/node_modules\/@huggingface\/transformers\//, /`https:\/\/cdn\.jsdelivr\.net\/npm\/@huggingface\/transformers@\$\{[^}]+\}\/dist\/`/g, "'/ort/'"],
   // tesseract.js: its worker script
   [/node_modules\/tesseract\.js\//, /`https:\/\/cdn\.jsdelivr\.net\/npm\/tesseract\.js@v\$\{[^}]+\}\/dist\/worker\.min\.js`/g, "'/ocr/worker.min.js'"],
 ];
 const localFallbacks = {
   name: 'local-fallbacks',
   setup(build) {
-    build.onLoad({ filter: /node_modules\/(@huggingface\/transformers|tesseract\.js)\/.*\.js$/ }, (args) => {
+    build.onLoad({ filter: /node_modules\/tesseract\.js\/.*\.js$/ }, (args) => {
       let contents = readFileSync(args.path, 'utf8');
       for (const [file, url, local] of LOCAL_FALLBACKS) if (file.test(args.path)) contents = contents.replace(url, local);
       return { contents, loader: 'js' };
@@ -50,10 +47,6 @@ cpSync('src/fonts', `${out}/fonts`, { recursive: true });
 for (const f of ['offscreen.html', 'options.html', 'options.css']) cpSync(`src/${f}`, `${out}/${f}`);
 // Read by the settings page at runtime, so dist/models.json can be edited without rebuilding.
 cpSync('src/models.json', `${out}/models.json`);
-// ONNX Runtime loads these at runtime; MV3 forbids fetching code from a CDN, so ship them.
-for (const f of ['ort-wasm-simd-threaded.jsep.mjs', 'ort-wasm-simd-threaded.jsep.wasm']) {
-  cpSync(`node_modules/@huggingface/transformers/dist/${f}`, `${out}/ort/${f}`);
-}
 
 const common = { bundle: true, target: 'chrome116', logLevel: 'info', legalComments: 'none', plugins: [localFallbacks] };
 const contexts = await Promise.all([
@@ -61,8 +54,6 @@ const contexts = await Promise.all([
   esbuild.context({ ...common, entryPoints: ['src/content.js'], outfile: `${out}/content.js`, format: 'iife' }),
   esbuild.context({ ...common, entryPoints: ['src/background.js', 'src/options.js'], outdir: out, format: 'esm' }),
   esbuild.context({ ...common, entryPoints: ['src/offscreen.js'], outdir: out, format: 'esm' }),
-  // The in-browser voices (Kokoro, Supertonic, Piper + transformers.js) only load when used.
-  esbuild.context({ ...common, entryPoints: ['src/local-worker.js'], outdir: out, format: 'esm', minify: true }),
 ]);
 
 if (watch) {

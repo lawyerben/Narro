@@ -66,17 +66,6 @@ section { display: grid; gap: 12px; padding: 14px 0; border-top: 1px solid var(-
 .engine.active { display: grid; }
 .field { display: grid; gap: 6px; }
 .field > span, .field > label { font-weight: 600; font-size: 12px; }
-.field-header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.field-header label { font-weight: 600; font-size: 12px; }
-.link-action {
-  padding: 0; border: 0; background: none; cursor: pointer;
-  font: 500 12px/1.2 inherit; color: var(--fg); text-decoration: underline; text-underline-offset: 2px;
-}
-.link-action:hover { color: var(--green); }
-.link-action:disabled { opacity: .55; cursor: default; }
-.link-action:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 2px; }
-.field-hint { font-weight: 400; font-size: 11.5px; color: var(--muted); }
-.field-hint:empty { display: none; }
 .field em { font-weight: 400; color: var(--muted); font-style: normal; }
 .field[hidden] { display: none; }
 .row { display: flex; justify-content: space-between; align-items: baseline; }

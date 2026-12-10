@@ -153,14 +153,14 @@ test('Gemini: the JSON response is read through the same time limits', async (t)
   assert.equal(blob.size, 44 + 4);
 });
 
-// --- Custom OpenAI-compatible engine & voice fetching ---------------------------------------------
+// --- Custom OpenAI-compatible engine & Edge-TTS preset voices -------------------------------------
 
-import { customSpeechUrl, fetchCustomVoices, normalizeCustomBaseUrl, parseCustomVoices } from '../src/engines.js';
-import { EDGE_TTS_VOICES } from '../src/settings.js';
+import { customSpeechUrl } from '../src/engines.js';
+import { EDGE_TTS_VOICES, ENGINES } from '../src/settings.js';
 
 test('Custom: resolves speech URLs with or without /audio/speech and sends OpenAI-compatible request', async () => {
-  assert.equal(normalizeCustomBaseUrl('https://msxiaoxiao.xulvshi.workers.dev/v1/'), 'https://msxiaoxiao.xulvshi.workers.dev/v1');
-  assert.equal(normalizeCustomBaseUrl('https://msxiaoxiao.xulvshi.workers.dev/v1/audio/speech'), 'https://msxiaoxiao.xulvshi.workers.dev/v1');
+  assert.equal(ENGINES.custom.label, 'custom');
+  assert.deepEqual(Object.keys(ENGINES), ['openai', 'elevenlabs', 'gemini', 'openrouter', 'custom', 'system']);
   assert.equal(customSpeechUrl('https://msxiaoxiao.xulvshi.workers.dev/v1'), 'https://msxiaoxiao.xulvshi.workers.dev/v1/audio/speech');
   assert.equal(customSpeechUrl('https://msxiaoxiao.xulvshi.workers.dev/v1/audio/speech'), 'https://msxiaoxiao.xulvshi.workers.dev/v1/audio/speech');
 
@@ -201,32 +201,11 @@ test('Custom: omits Authorization when API key is empty and errors when Endpoint
   );
 });
 
-test('Custom: parses remote voice payloads and falls back to Edge-TTS preset voices when unsupported', async () => {
-  assert.deepEqual(parseCustomVoices({ voices: ['zh-CN-XiaoxiaoNeural', 'en-US-AriaNeural'] }), {
-    'zh-CN-XiaoxiaoNeural': 'zh-CN-XiaoxiaoNeural',
-    'en-US-AriaNeural': 'en-US-AriaNeural',
-  });
-  assert.deepEqual(parseCustomVoices([
-    { ShortName: 'zh-CN-XiaoxiaoNeural', LocalName: '晓晓', Locale: 'zh-CN', Gender: 'Female' },
-  ]), {
-    'zh-CN-XiaoxiaoNeural': '晓晓 (zh-CN · Female)',
-  });
-  assert.equal(parseCustomVoices({ voices: [] }), null);
-
-  // Remote voice list succeeds on /voices when /audio/voices returns 404.
-  fakeFetch((url) => (url.endsWith('/v1/voices')
-    ? new Response(JSON.stringify({ voices: [{ id: 'zh-CN-YunxiNeural', name: 'Yunxi' }] }), { status: 200 })
-    : new Response('Not found', { status: 404 })));
-  const remote = await fetchCustomVoices('https://msxiaoxiao.xulvshi.workers.dev/v1', 'k', { fallbackVoices: EDGE_TTS_VOICES });
-  assert.equal(remote.source, 'remote');
-  assert.deepEqual(remote.voices, { 'zh-CN-YunxiNeural': 'Yunxi' });
-
-  // Falls back to Edge-TTS preset Chinese & English voices when no voice endpoint exists.
-  fakeFetch(() => new Response('Not found', { status: 404 }));
-  const fallback = await fetchCustomVoices('https://msxiaoxiao.xulvshi.workers.dev/v1', '', { fallbackVoices: EDGE_TTS_VOICES });
-  assert.equal(fallback.source, 'preset');
-  assert.ok('zh-CN-XiaoxiaoNeural' in fallback.voices);
-  assert.ok('en-US-AriaNeural' in fallback.voices);
-  assert.ok('en-GB-SoniaNeural' in fallback.voices);
-  assert.ok('en-US-AvaMultilingualNeural' in fallback.voices);
+test('Custom: includes Microsoft Edge-TTS Natural Online Chinese and English preset voices', () => {
+  assert.ok('zh-CN-XiaoxiaoNeural' in EDGE_TTS_VOICES);
+  assert.ok('zh-HK-HiuGaaiNeural' in EDGE_TTS_VOICES);
+  assert.ok('zh-TW-HsiaoChenNeural' in EDGE_TTS_VOICES);
+  assert.ok('en-US-AriaNeural' in EDGE_TTS_VOICES);
+  assert.ok('en-GB-SoniaNeural' in EDGE_TTS_VOICES);
+  assert.ok('en-US-AvaMultilingualNeural' in EDGE_TTS_VOICES);
 });

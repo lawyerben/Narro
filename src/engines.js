@@ -4,7 +4,6 @@
 // limit the sentence would wait forever (and stay cached as a pending request), so give up after
 // these times and retry. A slow response that's still sending isn't cut off.
 const CLOUD_TIMEOUTS = { response: 40_000, idle: 20_000 };
-const LOCAL_SERVER_TIMEOUTS = { response: 120_000, idle: 60_000 }; // CPU speech servers can be slow
 const RETRY_DELAYS = [1000, 3000];
 const MAX_RETRY_AFTER = 10_000;
 
@@ -121,89 +120,11 @@ async function openaiSpeech({ baseUrl, apiKey, model, voice, instructions }, tex
   }, label, options);
 }
 
-/** Normalizes a user-supplied custom endpoint URL to its base path (without trailing slashes or /audio/speech). */
-export function normalizeCustomBaseUrl(baseUrl) {
-  return String(baseUrl || '').trim().replace(/\/+$/, '').replace(/\/audio\/speech$/i, '');
-}
-
 /** Resolves the speech synthesis URL for a custom OpenAI-compatible endpoint. */
 export function customSpeechUrl(baseUrl) {
   const trimmed = String(baseUrl || '').trim().replace(/\/+$/, '');
   if (!trimmed) throw new Error('Custom: add an Endpoint URL in the extension settings.');
   return /\/audio\/speech$/i.test(trimmed) ? trimmed : `${trimmed}/audio/speech`;
-}
-
-/**
- * Parses a remote voice list payload into `{ [voiceId]: displayLabel }`, or returns null if empty/unsupported.
- * Supports `{ voices: [...] }`, `{ data: [...] }`, and plain arrays of strings or voice objects
- * (including OpenAI-compatible `{ id, name }` and Microsoft Edge-TTS `{ ShortName, LocalName, Locale, Gender }`).
- */
-export function parseCustomVoices(payload) {
-  const list = Array.isArray(payload)
-    ? payload
-    : Array.isArray(payload?.voices)
-      ? payload.voices
-      : Array.isArray(payload?.data)
-        ? payload.data
-        : null;
-  if (!list || !list.length) return null;
-
-  const voices = {};
-  for (const item of list) {
-    if (typeof item === 'string') {
-      const id = item.trim();
-      if (id) voices[id] = id;
-    } else if (item && typeof item === 'object') {
-      const id = String(item.ShortName ?? item.voice_id ?? item.id ?? item.voice ?? item.value ?? item.name ?? '').trim();
-      if (!id) continue;
-      let label = '';
-      if (item.ShortName) {
-        const display = item.LocalName || item.DisplayName || item.FriendlyName || item.ShortName;
-        const meta = [item.Locale, item.Gender].filter(Boolean).join(' · ');
-        label = meta && !String(display).includes(item.Locale || '') ? `${display} (${meta})` : String(display);
-      } else {
-        label = String(item.label ?? item.name ?? item.FriendlyName ?? id).trim() || id;
-      }
-      voices[id] = label;
-    }
-  }
-  return Object.keys(voices).length ? voices : null;
-}
-
-/**
- * Attempts to fetch available voices from a custom endpoint (`/audio/voices`, `/voices`, and root `/voices`).
- * Falls back to `fallbackVoices` when the server does not expose a voice list.
- */
-export async function fetchCustomVoices(baseUrl, apiKey, { fallbackVoices = {}, timeoutMs = 8000 } = {}) {
-  const base = normalizeCustomBaseUrl(baseUrl);
-  if (!base) return { source: 'preset', voices: { ...fallbackVoices } };
-
-  const candidates = [
-    `${base}/audio/voices`,
-    `${base}/voices`,
-  ];
-  const withoutV1 = base.replace(/\/v1$/i, '');
-  if (withoutV1 && withoutV1 !== base) candidates.push(`${withoutV1}/voices`);
-
-  const headers = {};
-  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-
-  for (const url of candidates) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(url, { headers, signal: controller.signal });
-      if (!res.ok) continue;
-      const json = await res.json().catch(() => null);
-      const voices = parseCustomVoices(json);
-      if (voices) return { source: 'remote', voices, url };
-    } catch {
-      // Try next candidate URL; fall back to preset voices if all fail.
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-  return { source: 'preset', voices: { ...fallbackVoices } };
 }
 
 /** Wraps mono 16-bit PCM or Float32 samples in a WAV container. */
@@ -229,42 +150,6 @@ function floatToInt16(f32) {
   return out;
 }
 
-// --- In-browser voices (Kokoro, Supertonic, Piper, Kitten) via ONNX Runtime Web, in a worker --------------
-
-let worker = null;
-let nextId = 0;
-const pending = new Map(); // id -> { resolve, reject, onStatus }
-
-function getWorker() {
-  if (worker) return worker;
-  worker = new Worker(chrome.runtime.getURL('local-worker.js'), { type: 'module' });
-  worker.onmessage = ({ data }) => {
-    if (data.type === 'status') {
-      for (const p of pending.values()) p.onStatus?.(data.status);
-      return;
-    }
-    const p = pending.get(data.id);
-    pending.delete(data.id);
-    if (!p) return;
-    if (data.error) p.reject(new Error(data.error));
-    else p.resolve(toWav(data.samples, data.sampleRate));
-  };
-  worker.onerror = (e) => {
-    for (const p of pending.values()) p.reject(new Error(`Local voice worker failed: ${e.message}`));
-    pending.clear();
-    worker = null;
-  };
-  return worker;
-}
-
-function localSpeech(engine, options, text, onStatus) {
-  return new Promise((resolve, reject) => {
-    const id = ++nextId;
-    pending.set(id, { resolve, reject, onStatus });
-    getWorker().postMessage({ id, engine, text, options, wasmPaths: chrome.runtime.getURL('ort/') });
-  });
-}
-
 // --- Engine dispatch ----------------------------------------------------------------------------
 
 export function cacheKey(settings) {
@@ -279,9 +164,6 @@ export async function synthesize(settings, text, { onStatus } = {}) {
       const s = settings.openai;
       requireKey(s.apiKey, 'OpenAI');
       return openaiSpeech({ ...s, baseUrl: 'https://api.openai.com/v1' }, text, 'OpenAI', { onStatus });
-    }
-    case 'localServer': {
-      return openaiSpeech({ ...settings.localServer, instructions: '' }, text, 'Local server', { onStatus, timeouts: LOCAL_SERVER_TIMEOUTS });
     }
     case 'custom': {
       const s = settings.custom || {};
@@ -356,11 +238,6 @@ export async function synthesize(settings, text, { onStatus } = {}) {
       const rate = Number(/rate=(\d+)/.exec(part.inlineData.mimeType)?.[1] || 24000);
       return toWav(new Int16Array(bytes.buffer, 0, bytes.byteLength >> 1), rate);
     }
-    case 'kokoro':
-    case 'supertonic':
-    case 'piper':
-    case 'kitten':
-      return localSpeech(settings.engine, settings[settings.engine], text, onStatus);
     default:
       throw new Error(`Unknown engine: ${settings.engine}`);
   }
