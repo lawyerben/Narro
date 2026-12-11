@@ -61,11 +61,11 @@ export const ENGINE_ORIGINS = {
 export const PENDING_ENGINE_KEY = 'pendingEngine';
 
 export const ENGINES = {
+  azure: { label: 'Azure', kind: 'cloud' },
+  gemini: { label: 'Google Gemini', kind: 'cloud' },
   openai: { label: 'OpenAI', kind: 'cloud' },
   elevenlabs: { label: 'ElevenLabs', kind: 'cloud' },
-  gemini: { label: 'Google Gemini', kind: 'cloud' },
   openrouter: { label: 'OpenRouter', kind: 'cloud' },
-  azure: { label: 'Azure', kind: 'cloud' },
   custom: { label: 'Custom', kind: 'cloud' },
   system: { label: 'System voices', kind: 'local' },
 };

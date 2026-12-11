@@ -78,7 +78,10 @@ function fixture(engine = 'openai', { cached = [] } = {}) {
   window.eval(bundle);
   const message = (value) => { for (const listener of listeners) listener(value, {}, () => {}); };
   const speaks = () => messages.filter((m) => m.type === 'speak');
-  const pos = () => window.document.getElementById('ai-reader-host').shadowRoot.querySelector('.pos').textContent;
+  const pos = () => {
+    const el = window.document.getElementById('ai-reader-host').shadowRoot.querySelector('.pos');
+    return `${el.querySelector('.pos-cur').textContent} / ${el.querySelector('.pos-total').textContent}`;
+  };
   const highlighted = () => window.CSS.highlights.get('ai-reader-sentence')?.ranges[0].toString();
   return { dom, window, message, speaks, pos, highlighted };
 }

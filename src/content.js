@@ -475,7 +475,7 @@ function main() {
     kindle?.picking(true);
     document.documentElement.classList.add('ai-reader-picking');
     ui.show();
-    ui.setInfo('Click a sentence to start reading · Esc to cancel');
+    ui.flashPick();
   }
 
   function cancelPick() {
@@ -485,7 +485,7 @@ function main() {
     document.documentElement.classList.remove('ai-reader-picking');
     CSS.highlights?.delete('ai-reader-pick');
     kindle?.picking(false);
-    ui.setInfo('');
+    ui.clearPickFlash();
     ui.render();
   }
 
@@ -712,7 +712,7 @@ function createPlayer(h) {
     <style>
       :host { color-scheme: light dark; }
       .bar, .details {
-        --bg: rgba(255, 255, 255, 0.58); --details-bg: rgba(255, 255, 255, 0.92); --fg: #1d1d1f; --muted: #6e6e73; --hover: rgba(0,0,0,.07); --accent: #2563eb; --border: rgba(0,0,0,.1); --error: #dc2626;
+        --bg: rgba(255, 255, 255, 0.44); --details-bg: rgba(255, 255, 255, 0.92); --fg: #1d1d1f; --muted: #6e6e73; --hover: rgba(0,0,0,.07); --accent: #2563eb; --border: rgba(0,0,0,.12); --error: #dc2626;
       }
       .bar {
         display: flex; align-items: center; gap: 4px; padding: 6px 8px; box-sizing: border-box; max-width: 100%;
@@ -722,7 +722,7 @@ function createPlayer(h) {
         box-shadow: 0 8px 30px rgba(0,0,0,.18);
       }
       @media (prefers-color-scheme: dark) {
-        .bar, .details { --bg: rgba(31, 31, 34, 0.56); --details-bg: rgba(31, 31, 34, 0.92); --fg: #f2f2f4; --muted: #a1a1a8; --hover: rgba(255,255,255,.1); --accent: #60a5fa; --border: rgba(255,255,255,.14); --error: #f87171; }
+        .bar, .details { --bg: rgba(31, 31, 34, 0.42); --details-bg: rgba(31, 31, 34, 0.92); --fg: #f2f2f4; --muted: #a1a1a8; --hover: rgba(255,255,255,.1); --accent: #60a5fa; --border: rgba(255,255,255,.16); --error: #f87171; }
       }
       button {
         all: unset; flex: none; cursor: pointer; display: grid; place-items: center;
@@ -735,11 +735,18 @@ function createPlayer(h) {
       button.play:hover { filter: brightness(1.08); background: #4fb56e; }
       button.slower svg, button.faster svg { width: 20px; height: 20px; }
       /* Choosing where to start is the main thing to do besides play, so it shares the play button's green. */
-      button.pick { background: #4fb56e; color: #1a1917; }
+      button.pick { background: #4fb56e; color: #1a1917; transition: background .25s ease, box-shadow .25s ease; }
       button.pick:hover { filter: brightness(1.08); background: #4fb56e; }
-      button.pick.active { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #4fb56e; }
+      button.pick.flash { background: #f59e0b; color: #1a1917; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #f59e0b; }
+      button.pick.flash:hover { background: #f59e0b; }
       svg { width: 18px; height: 18px; fill: currentColor; }
-      .pos { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; padding: 0 6px; width: 72px; text-align: center; white-space: nowrap; }
+      .pos {
+        flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        min-width: 24px; padding: 0 4px; color: var(--muted); font-variant-numeric: tabular-nums;
+        font-size: 10.5px; line-height: 1.15; text-align: center;
+      }
+      .pos-cur { color: var(--fg); font-weight: 600; }
+      .pos-total { width: 100%; border-top: 1px solid var(--border); padding-top: 1px; margin-top: 1px; }
       .sep { flex: none; width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
       /* Buffer gauge: how much of what comes next is ready, filling from the bottom. */
       .buffer { flex: none; position: relative; width: 4px; height: 18px; margin: 0 1px 0 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
@@ -799,7 +806,7 @@ function createPlayer(h) {
       <button class="prev" title="Previous sentence"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
       <button class="play" title="Play / pause"></button>
       <button class="next" title="Next sentence"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
-      <span class="pos"></span>
+      <span class="pos"><span class="pos-cur">–</span><span class="pos-total">–</span></span>
       <span class="sep"></span>
       <button class="slower" title="Slower"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button>
       <button class="faster" title="Faster"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button>
@@ -1032,8 +1039,25 @@ function createPlayer(h) {
     fadeTimer = setTimeout(apply, 140);
   }
 
+  let pickFlashTimer = null;
+  function clearPickFlash() {
+    clearTimeout(pickFlashTimer);
+    pickFlashTimer = null;
+    $('.pick').classList.remove('flash');
+  }
+  function flashPick(ms = 3500) {
+    clearTimeout(pickFlashTimer);
+    $('.pick').classList.add('flash');
+    pickFlashTimer = setTimeout(() => {
+      pickFlashTimer = null;
+      $('.pick').classList.remove('flash');
+    }, ms);
+  }
+
   const ui = {
     visible: false,
+    flashPick,
+    clearPickFlash,
     // `ready` of the `total` clips after the playing one are ready, holding `seconds` of speech.
     setBuffer({ ready = 0, total = 0, seconds = 0 } = {}) {
       const gauge = $('.buffer');
@@ -1053,6 +1077,7 @@ function createPlayer(h) {
     },
     hide() {
       closeDetails();
+      clearPickFlash();
       host.remove();
       ui.visible = false;
     },
@@ -1075,11 +1100,12 @@ function createPlayer(h) {
         }, 250);
       }
       setIcon(shownIcon);
-      $('.pos').textContent = s.sentences.length ? `${s.idx + 1} / ${s.sentences.length}` : '– / –';
+      $('.pos-cur').textContent = s.sentences.length ? String(s.idx + 1) : '–';
+      $('.pos-total').textContent = s.sentences.length ? String(s.sentences.length) : '–';
+      $('.pos').title = s.sentences.length ? `${s.idx + 1} / ${s.sentences.length}` : '';
       const rateLabel = `${s.rate.toFixed(1)}×`;
       $('.slower').title = `Slower (${rateLabel})`;
       $('.faster').title = `Faster (${rateLabel})`;
-      $('.pick').classList.toggle('active', s.picking);
       $('.buffer').classList.toggle('off', s.settings?.engine === 'system'); // speaks as it goes
       if (!info.text) paintInfo(); // the placeholder may have changed
     },

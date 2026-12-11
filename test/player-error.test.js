@@ -86,16 +86,28 @@ test('non-error status text is not clickable, has no details, and hides model/vo
   try {
     context.message({ type: 'control', action: 'toggle' });
     await wait(400);
-    const info = context.root().querySelector('.info');
-    assert.equal(context.root().querySelector('.settings'), null);
-    assert.equal(context.root().querySelector('.viz'), null);
-    assert.equal(context.root().querySelector('.rate'), null);
+    const root = context.root();
+    const info = root.querySelector('.info');
+    assert.equal(root.querySelector('.settings'), null);
+    assert.equal(root.querySelector('.viz'), null);
+    assert.equal(root.querySelector('.rate'), null);
+    assert.equal(root.querySelector('.pos-cur').textContent, '1');
+    assert.equal(root.querySelector('.pos-total').textContent, '2');
     assert.equal(info.hidden, true);
     assert.equal(info.querySelector('.text').textContent, '');
     assert.equal(info.classList.contains('error'), false);
     assert.equal(info.getAttribute('role'), null);
     info.dispatchEvent(new context.window.MouseEvent('click', { bubbles: true }));
-    assert.equal(context.root().querySelector('.details').hidden, true);
+    assert.equal(root.querySelector('.details').hidden, true);
+
+    // Clicking pick flashes the pick button color instead of expanding .info text.
+    const pick = root.querySelector('.pick');
+    pick.dispatchEvent(new context.window.MouseEvent('click', { bubbles: true }));
+    await wait(50);
+    assert.equal(pick.classList.contains('flash'), true);
+    assert.equal(info.hidden, true);
+    pick.dispatchEvent(new context.window.MouseEvent('click', { bubbles: true }));
+    assert.equal(pick.classList.contains('flash'), false);
   } finally {
     context.message({ type: 'control', action: 'stop' });
     context.dom.window.close();
