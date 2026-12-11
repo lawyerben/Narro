@@ -236,11 +236,6 @@ footer { border-top: 1px solid var(--border); padding-top: 12px; color: var(--mu
   display: inline-block; margin: 10px 16px 0 0; padding: 0; border: 0; background: none; cursor: pointer;
   font: inherit; color: var(--fg); text-decoration: underline; text-underline-offset: 2px;
 }
-.feedback {
-  display: inline-block; margin: 10px 0 0; color: var(--fg);
-  text-decoration: underline; text-underline-offset: 2px;
-}
-.feedback:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 2px; }
 .link-button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 2px; }
 kbd {
   min-width: 20px; padding: 1px 5px; text-align: center;

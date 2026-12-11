@@ -66,7 +66,7 @@ export const ENGINES = {
   gemini: { label: 'Google Gemini', kind: 'cloud' },
   openrouter: { label: 'OpenRouter', kind: 'cloud' },
   azure: { label: 'Azure', kind: 'cloud' },
-  custom: { label: 'custom', kind: 'cloud' },
+  custom: { label: 'Custom', kind: 'cloud' },
   system: { label: 'System voices', kind: 'local' },
 };
 

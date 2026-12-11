@@ -429,7 +429,7 @@ function main() {
     stop();
     state.idx = 0;
     forgetPosition(); // read to the end: next time starts afresh
-    ui.setInfo('Finished');
+    ui.setInfo('');
   }
 
   function fail(message, detail) {
@@ -712,7 +712,7 @@ function createPlayer(h) {
     <style>
       :host { color-scheme: light dark; }
       .bar, .details {
-        --bg: rgba(255, 255, 255, 0.72); --details-bg: rgba(255, 255, 255, 0.92); --fg: #1d1d1f; --muted: #6e6e73; --hover: rgba(0,0,0,.07); --accent: #2563eb; --border: rgba(0,0,0,.1); --error: #dc2626;
+        --bg: rgba(255, 255, 255, 0.58); --details-bg: rgba(255, 255, 255, 0.92); --fg: #1d1d1f; --muted: #6e6e73; --hover: rgba(0,0,0,.07); --accent: #2563eb; --border: rgba(0,0,0,.1); --error: #dc2626;
       }
       .bar {
         display: flex; align-items: center; gap: 4px; padding: 6px 8px; box-sizing: border-box; max-width: 100%;
@@ -722,7 +722,7 @@ function createPlayer(h) {
         box-shadow: 0 8px 30px rgba(0,0,0,.18);
       }
       @media (prefers-color-scheme: dark) {
-        .bar, .details { --bg: rgba(31, 31, 34, 0.72); --details-bg: rgba(31, 31, 34, 0.92); --fg: #f2f2f4; --muted: #a1a1a8; --hover: rgba(255,255,255,.1); --accent: #60a5fa; --border: rgba(255,255,255,.14); --error: #f87171; }
+        .bar, .details { --bg: rgba(31, 31, 34, 0.56); --details-bg: rgba(31, 31, 34, 0.92); --fg: #f2f2f4; --muted: #a1a1a8; --hover: rgba(255,255,255,.1); --accent: #60a5fa; --border: rgba(255,255,255,.14); --error: #f87171; }
       }
       button {
         all: unset; flex: none; cursor: pointer; display: grid; place-items: center;
@@ -733,14 +733,12 @@ function createPlayer(h) {
       /* The Narro logo's colours: green with ink (white on this green would be too low-contrast). */
       button.play { width: 38px; height: 38px; background: #4fb56e; color: #1a1917; }
       button.play:hover { filter: brightness(1.08); background: #4fb56e; }
-      button.small { width: 24px; height: 24px; }
-      button.small svg { width: 14px; height: 14px; }
+      button.slower svg, button.faster svg { width: 20px; height: 20px; }
       /* Choosing where to start is the main thing to do besides play, so it shares the play button's green. */
       button.pick { background: #4fb56e; color: #1a1917; }
       button.pick:hover { filter: brightness(1.08); background: #4fb56e; }
       button.pick.active { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #4fb56e; }
       svg { width: 18px; height: 18px; fill: currentColor; }
-      .rate { flex: none; min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
       .pos { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; padding: 0 6px; width: 72px; text-align: center; white-space: nowrap; }
       .sep { flex: none; width: 1px; height: 20px; background: var(--border); margin: 0 4px; }
       /* Buffer gauge: how much of what comes next is ready, filling from the bottom. */
@@ -803,9 +801,8 @@ function createPlayer(h) {
       <button class="next" title="Next sentence"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
       <span class="pos"></span>
       <span class="sep"></span>
-      <button class="small slower" title="Slower"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button>
-      <span class="rate"></span>
-      <button class="small faster" title="Faster"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button>
+      <button class="slower" title="Slower"><svg viewBox="0 0 24 24"><path d="M5 11h14v2H5z"/></svg></button>
+      <button class="faster" title="Faster"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></button>
       <span class="sep"></span>
       <span class="buffer" role="meter" aria-label="Buffered speech" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><b></b></span>
       <span class="info" hidden><span class="text"></span></span>
@@ -1079,7 +1076,9 @@ function createPlayer(h) {
       }
       setIcon(shownIcon);
       $('.pos').textContent = s.sentences.length ? `${s.idx + 1} / ${s.sentences.length}` : '– / –';
-      $('.rate').textContent = `${s.rate.toFixed(1)}×`;
+      const rateLabel = `${s.rate.toFixed(1)}×`;
+      $('.slower').title = `Slower (${rateLabel})`;
+      $('.faster').title = `Faster (${rateLabel})`;
       $('.pick').classList.toggle('active', s.picking);
       $('.buffer').classList.toggle('off', s.settings?.engine === 'system'); // speaks as it goes
       if (!info.text) paintInfo(); // the placeholder may have changed

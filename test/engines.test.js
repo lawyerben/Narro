@@ -159,7 +159,7 @@ import { azureSpeechUrl, customSpeechUrl } from '../src/engines.js';
 import { EDGE_TTS_VOICES, ENGINES } from '../src/settings.js';
 
 test('Custom: resolves speech URLs with or without /audio/speech and sends OpenAI-compatible request', async () => {
-  assert.equal(ENGINES.custom.label, 'custom');
+  assert.equal(ENGINES.custom.label, 'Custom');
   assert.equal(ENGINES.azure.label, 'Azure');
   assert.deepEqual(Object.keys(ENGINES), ['openai', 'elevenlabs', 'gemini', 'openrouter', 'azure', 'custom', 'system']);
   assert.equal(customSpeechUrl('https://msxiaoxiao.xulvshi.workers.dev/v1'), 'https://msxiaoxiao.xulvshi.workers.dev/v1/audio/speech');

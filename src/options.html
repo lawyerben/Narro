@@ -29,6 +29,11 @@
 
     <section>
       <label class="field">
+        <span class="row">Speed <output id="rate-out"></output></span>
+        <input type="range" data-key="rate" min="0.5" max="3" step="0.1">
+      </label>
+
+      <label class="field">
         <span>Voice engine</span>
         <select id="engine">
           <optgroup label="Cloud">
@@ -37,7 +42,7 @@
             <option value="gemini">Google Gemini</option>
             <option value="openrouter">OpenRouter (many providers)</option>
             <option value="azure">Azure</option>
-            <option value="custom">custom</option>
+            <option value="custom">Custom</option>
           </optgroup>
           <optgroup label="Local">
             <option value="system">System voices</option>
@@ -99,10 +104,6 @@
     </section>
 
     <section>
-      <label class="field">
-        <span class="row">Speed <output id="rate-out"></output></span>
-        <input type="range" data-key="rate" min="0.5" max="3" step="0.1">
-      </label>
       <label class="switch-row">Skip sentences cut off at the start or end of a page <input type="checkbox" role="switch" data-key="skipIncompleteLast"></label>
       <label class="switch-row">Scroll to follow the reading <input type="checkbox" role="switch" data-key="autoScroll"></label>
       <label class="switch-row">Turn Kindle pages automatically <input type="checkbox" role="switch" data-key="autoTurnPages"></label>
@@ -114,7 +115,6 @@
       <!-- The player's keys (shortcuts.js), then any Chrome shortcuts the person has set. -->
       <dl class="shortcuts" id="shortcuts"></dl>
       <button type="button" class="link-button" id="change-shortcuts">Set a shortcut that works on any page</button>
-      <a class="feedback" href="https://github.com/swrdfish/Narro/issues" target="_blank" rel="noopener">Send feedback or report an issue</a>
       <p id="status" role="status"></p>
     </footer>
   </main>
