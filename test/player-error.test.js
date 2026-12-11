@@ -87,6 +87,8 @@ test('non-error status text is not clickable, has no details, and hides model/vo
     context.message({ type: 'control', action: 'toggle' });
     await wait(400);
     const info = context.root().querySelector('.info');
+    assert.equal(context.root().querySelector('.settings'), null);
+    assert.equal(context.root().querySelector('.viz'), null);
     assert.equal(info.hidden, true);
     assert.equal(info.querySelector('.text').textContent, '');
     assert.equal(info.classList.contains('error'), false);

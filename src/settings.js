@@ -31,6 +31,11 @@ export const DEFAULT_SETTINGS = {
     voice: 'Kore',
     instructions: '', // honored by some models (e.g. OpenAI, Gemini), ignored by others
   },
+  azure: {
+    apiKey: '',
+    region: 'eastus',
+    voice: 'zh-CN-XiaoxiaoNeural',
+  },
   custom: {
     baseUrl: 'https://msxiaoxiao.xulvshi.workers.dev/v1',
     apiKey: '',
@@ -49,6 +54,7 @@ export const ENGINE_ORIGINS = {
   elevenlabs: ['https://api.elevenlabs.io/*'],
   gemini: ['https://generativelanguage.googleapis.com/*'],
   openrouter: ['https://openrouter.ai/*'],
+  azure: ['https://*.tts.speech.microsoft.com/*'],
 };
 
 // The engine chosen in the popup while Chrome asks for its access (in chrome.storage.session).
@@ -59,6 +65,7 @@ export const ENGINES = {
   elevenlabs: { label: 'ElevenLabs', kind: 'cloud' },
   gemini: { label: 'Google Gemini', kind: 'cloud' },
   openrouter: { label: 'OpenRouter', kind: 'cloud' },
+  azure: { label: 'Azure', kind: 'cloud' },
   custom: { label: 'custom', kind: 'cloud' },
   system: { label: 'System voices', kind: 'local' },
 };

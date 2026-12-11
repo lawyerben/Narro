@@ -12,9 +12,10 @@ const ENGINE_SERVICES = {
   elevenlabs: 'ElevenLabs',
   gemini: 'Google Gemini',
   openrouter: 'OpenRouter',
+  azure: 'Azure',
   custom: 'your custom endpoint',
 };
-const CLOUD_ENGINES = new Set(['openai', 'elevenlabs', 'gemini', 'openrouter', 'custom']);
+const CLOUD_ENGINES = new Set(['openai', 'elevenlabs', 'gemini', 'openrouter', 'azure', 'custom']);
 
 function originsForEngine(engine) {
   if (engine === 'custom') {
@@ -260,6 +261,7 @@ async function init() {
 
   fillSelect($('#openai-voices'), Object.fromEntries(OPENAI_VOICES.map((v) => [v, v])), settings.openai.voice);
   fillSelect($('#gemini-voices'), Object.fromEntries(GEMINI_VOICES.map((v) => [v, v])), settings.gemini.voice);
+  fillSelect($('#azure-voices'), EDGE_TTS_VOICES, settings.azure.voice);
   fillSelect($('#custom-voices'), EDGE_TTS_VOICES, settings.custom.voice);
   fillSelect($('#elevenlabs-voices'), { [settings.elevenlabs.voiceId]: 'George (default) — add API key to list voices' }, settings.elevenlabs.voiceId);
   const models = await loadModels();

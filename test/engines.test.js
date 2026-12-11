@@ -153,14 +153,15 @@ test('Gemini: the JSON response is read through the same time limits', async (t)
   assert.equal(blob.size, 44 + 4);
 });
 
-// --- Custom OpenAI-compatible engine & Edge-TTS preset voices -------------------------------------
+// --- Custom & Azure engines -----------------------------------------------------------------------
 
-import { customSpeechUrl } from '../src/engines.js';
+import { azureSpeechUrl, customSpeechUrl } from '../src/engines.js';
 import { EDGE_TTS_VOICES, ENGINES } from '../src/settings.js';
 
 test('Custom: resolves speech URLs with or without /audio/speech and sends OpenAI-compatible request', async () => {
   assert.equal(ENGINES.custom.label, 'custom');
-  assert.deepEqual(Object.keys(ENGINES), ['openai', 'elevenlabs', 'gemini', 'openrouter', 'custom', 'system']);
+  assert.equal(ENGINES.azure.label, 'Azure');
+  assert.deepEqual(Object.keys(ENGINES), ['openai', 'elevenlabs', 'gemini', 'openrouter', 'azure', 'custom', 'system']);
   assert.equal(customSpeechUrl('https://msxiaoxiao.xulvshi.workers.dev/v1'), 'https://msxiaoxiao.xulvshi.workers.dev/v1/audio/speech');
   assert.equal(customSpeechUrl('https://msxiaoxiao.xulvshi.workers.dev/v1/audio/speech'), 'https://msxiaoxiao.xulvshi.workers.dev/v1/audio/speech');
 
@@ -201,7 +202,35 @@ test('Custom: omits Authorization when API key is empty and errors when Endpoint
   );
 });
 
-test('Custom: includes Microsoft Edge-TTS Natural Online Chinese and English preset voices', () => {
+test('Azure: resolves region or full endpoint URL and sends SSML with XML escaping', async () => {
+  assert.equal(azureSpeechUrl('eastasia'), 'https://eastasia.tts.speech.microsoft.com/cognitiveservices/v1');
+  assert.equal(azureSpeechUrl('https://eastus.tts.speech.microsoft.com/cognitiveservices/v1'), 'https://eastus.tts.speech.microsoft.com/cognitiveservices/v1');
+  assert.throws(() => azureSpeechUrl(''), /Azure: add a Region/);
+
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, init });
+    return mp3();
+  };
+  const blob = await synthesize({
+    engine: 'azure',
+    azure: { apiKey: 'az-key-123', region: 'eastus', voice: 'zh-CN-XiaoxiaoNeural' },
+  }, 'A & B < C');
+  assert.equal(blob.size, 3);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://eastus.tts.speech.microsoft.com/cognitiveservices/v1');
+  assert.equal(calls[0].init.headers['Ocp-Apim-Subscription-Key'], 'az-key-123');
+  assert.equal(calls[0].init.headers['Content-Type'], 'application/ssml+xml');
+  assert.equal(calls[0].init.headers['X-Microsoft-OutputFormat'], 'audio-24khz-96kbitrate-mono-mp3');
+  assert.equal(calls[0].init.body, "<speak version='1.0' xml:lang='zh-CN'><voice name='zh-CN-XiaoxiaoNeural'>A &amp; B &lt; C</voice></speak>");
+
+  await assert.rejects(
+    synthesize({ engine: 'azure', azure: { apiKey: '', region: 'eastus', voice: 'zh-CN-XiaoxiaoNeural' } }, 'Hi'),
+    /Azure: add an API key/,
+  );
+});
+
+test('Custom & Azure: includes Microsoft Edge-TTS Natural Online Chinese and English preset voices', () => {
   assert.ok('zh-CN-XiaoxiaoNeural' in EDGE_TTS_VOICES);
   assert.ok('zh-HK-HiuGaaiNeural' in EDGE_TTS_VOICES);
   assert.ok('zh-TW-HsiaoChenNeural' in EDGE_TTS_VOICES);

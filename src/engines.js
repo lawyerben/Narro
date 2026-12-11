@@ -127,6 +127,26 @@ export function customSpeechUrl(baseUrl) {
   return /\/audio\/speech$/i.test(trimmed) ? trimmed : `${trimmed}/audio/speech`;
 }
 
+function escapeXml(text) {
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+/** Resolves the Azure Cognitive Services TTS endpoint URL from a region slug or full URL. */
+export function azureSpeechUrl(region) {
+  const trimmed = String(region || '').trim();
+  if (!trimmed) throw new Error('Azure: add a Region in the extension settings (e.g. eastus).');
+  if (/^https?:\/\//i.test(trimmed)) {
+    const clean = trimmed.replace(/\/+$/, '');
+    return /\/cognitiveservices\/v1$/i.test(clean) ? clean : `${clean}/cognitiveservices/v1`;
+  }
+  return `https://${encodeURIComponent(trimmed.toLowerCase())}.tts.speech.microsoft.com/cognitiveservices/v1`;
+}
+
 /** Wraps mono 16-bit PCM or Float32 samples in a WAV container. */
 export function toWav(samples, sampleRate) {
   const pcm = samples instanceof Int16Array ? samples : floatToInt16(samples);
@@ -164,6 +184,22 @@ export async function synthesize(settings, text, { onStatus } = {}) {
       const s = settings.openai;
       requireKey(s.apiKey, 'OpenAI');
       return openaiSpeech({ ...s, baseUrl: 'https://api.openai.com/v1' }, text, 'OpenAI', { onStatus });
+    }
+    case 'azure': {
+      const s = settings.azure || {};
+      requireKey(s.apiKey, 'Azure');
+      const voice = s.voice || 'zh-CN-XiaoxiaoNeural';
+      const lang = /^([a-z]{2,3}-[A-Z]{2})\b/.exec(voice)?.[1] || 'en-US';
+      const ssml = `<speak version='1.0' xml:lang='${lang}'><voice name='${escapeXml(voice)}'>${escapeXml(text)}</voice></speak>`;
+      return request(azureSpeechUrl(s.region), {
+        method: 'POST',
+        headers: {
+          'Ocp-Apim-Subscription-Key': s.apiKey,
+          'Content-Type': 'application/ssml+xml',
+          'X-Microsoft-OutputFormat': 'audio-24khz-96kbitrate-mono-mp3',
+        },
+        body: ssml,
+      }, 'Azure', { onStatus });
     }
     case 'custom': {
       const s = settings.custom || {};
