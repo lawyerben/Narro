@@ -129,3 +129,21 @@ test('reads text inside a display: contents wrapper, which checkVisibility() cal
   const s = buildSentences(page('<main><div style="display: contents"><p>Read me.</p></div><div style="display: none"><p>Not me.</p></div></main>'));
   assert.deepEqual(texts(s), ['Read me.']);
 });
+
+test('reads local plain-text files wrapped in <pre> with per-line blocks and ranges', () => {
+  page('<pre style="word-wrap: break-word; white-space: pre-wrap;">柑橘类水果，属于非更年性水果。而苹果属于更年性水果。\r\n\r\n第二段没有句号</pre>');
+  const root = findContentRoot(document);
+  assert.equal(root.tagName, 'PRE');
+  const s = buildSentences(root, { lang: 'zh' });
+  assert.deepEqual(texts(s), ['柑橘类水果，属于非更年性水果。', '而苹果属于更年性水果。', '第二段没有句号']);
+  assert.deepEqual(s.map((x) => x.blockIndex), [0, 0, 1]);
+  for (const x of s) assert.equal(x.range.toString(), x.text);
+  assert.equal(s[0].blockRange.toString(), '柑橘类水果，属于非更年性水果。而苹果属于更年性水果。');
+  assert.equal(s[2].blockRange.toString(), '第二段没有句号');
+});
+
+test('still skips <pre> code blocks inside normal HTML articles', () => {
+  page('<article><p>Intro paragraph with enough text.</p><pre>const code = 1;</pre><p>Outro paragraph.</p></article>');
+  const root = findContentRoot(document);
+  assert.deepEqual(texts(buildSentences(root)), ['Intro paragraph with enough text.', 'Outro paragraph.']);
+});

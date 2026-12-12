@@ -29,8 +29,27 @@ const NAVIGATION = 'nav, aside, header, footer, [role="navigation"], [role="comp
 const TEXT_BLOCKS = 'p, blockquote, li, dd, td, th';
 const isShown = (el) => !el.closest('[hidden], [aria-hidden="true"]') && (!el.checkVisibility || el.checkVisibility({ visibilityProperty: true }));
 
+function findPlainTextPre(doc) {
+  const pres = [...doc.body.querySelectorAll(':scope > pre')].filter(isShown);
+  if (!pres.length) return null;
+  if (doc.contentType === 'text/plain') return pres[0];
+  if (pres.length === 1) {
+    const hasOtherText = [...doc.body.childNodes].some((node) => {
+      if (node === pres[0]) return false;
+      if (node.nodeType === Node.TEXT_NODE) return node.data.trim().length > 0;
+      if (node.nodeType !== Node.ELEMENT_NODE) return false;
+      if (node.id === 'ai-reader-host' || SKIP_TAGS.has(node.tagName.toUpperCase()) || !isShown(node)) return false;
+      return node.textContent.trim().length > 0;
+    });
+    if (!hasOtherText) return pres[0];
+  }
+  return null;
+}
+
 /** Picks the element that most likely holds the main article text. */
 export function findContentRoot(doc = document) {
+  const plainText = findPlainTextPre(doc);
+  if (plainText) return plainText;
   const landmark = [...doc.querySelectorAll('main, [role="main"]')].find(isShown) || null;
   const scores = new Map();
   let inLandmark = 0;
@@ -88,6 +107,26 @@ function blockAncestor(node, root, cache) {
   return root;
 }
 
+function splitPreLines(blocks) {
+  const out = [];
+  for (const block of blocks) {
+    let pos = 0;
+    const text = block.text;
+    for (const line of text.split(/\r?\n/)) {
+      const lineStart = pos;
+      const lineEnd = pos + line.length;
+      pos = lineEnd + (text[lineEnd] === '\r' && text[lineEnd + 1] === '\n' ? 2 : 1);
+      if (!/[\p{L}\p{N}]/u.test(line)) continue;
+      let a = lineStart;
+      let b = lineEnd;
+      while (a < b && /\s/.test(text[a])) a++;
+      while (b > a && /\s/.test(text[b - 1])) b--;
+      out.push({ el: block.el, text: text.slice(a, b), pieces: block.pieces, baseOffset: a });
+    }
+  }
+  return out;
+}
+
 /**
  * Collects runs of text nodes that belong to the same block element.
  * Returns [{ el, text, pieces: [{ node, start }] }] in document order.
@@ -123,16 +162,18 @@ export function extractBlocks(root) {
     current.pieces.push({ node, start: current.text.length });
     current.text += node.data;
   }
-  return blocks.filter((b) => /[\p{L}\p{N}]/u.test(b.text));
+  const filtered = blocks.filter((b) => /[\p{L}\p{N}]/u.test(b.text));
+  return root.tagName === 'PRE' ? splitPreLines(filtered) : filtered;
 }
 
 function locate(block, offset, preferEnd) {
+  const target = (block.baseOffset || 0) + offset;
   const { pieces } = block;
   for (let i = 0; i < pieces.length; i++) {
     const { node, start } = pieces[i];
     const end = start + node.data.length;
-    if (offset < end || (preferEnd && offset === end) || i === pieces.length - 1) {
-      return { node, offset: Math.min(Math.max(offset - start, 0), node.data.length) };
+    if (target < end || (preferEnd && target === end) || i === pieces.length - 1) {
+      return { node, offset: Math.min(Math.max(target - start, 0), node.data.length) };
     }
   }
   return null;
@@ -171,7 +212,10 @@ export function splitSentences(text, lang) {
     let { start } = s;
     while (s.end - start > MAX_CHUNK) {
       const window = text.slice(start, start + MAX_CHUNK);
-      const cut = Math.max(window.lastIndexOf('; '), window.lastIndexOf(': '), window.lastIndexOf(' — '), window.lastIndexOf(', '));
+      const cut = Math.max(
+        window.lastIndexOf('; '), window.lastIndexOf(': '), window.lastIndexOf(' — '), window.lastIndexOf(', '),
+        window.lastIndexOf('；'), window.lastIndexOf('：'), window.lastIndexOf('，'), window.lastIndexOf('、'),
+      );
       const at = cut > MAX_CHUNK / 3 ? cut + 1 : window.lastIndexOf(' ');
       if (at <= 0) break;
       result.push({ start, end: start + at });
@@ -184,13 +228,24 @@ export function splitSentences(text, lang) {
 
 /**
  * Builds the reading list for the page.
- * Returns [{ text, range, blockIndex, el }].
+ * Returns [{ text, range, blockIndex, el, blockRange? }].
  */
 export function buildSentences(root, { lang = 'en', skipIncompleteLast = true } = {}) {
   const doc = root.ownerDocument;
+  const isPlainText = root.tagName === 'PRE';
   const blocks = extractBlocks(root);
   const sentences = [];
   blocks.forEach((block, blockIndex) => {
+    let blockRange = null;
+    if (isPlainText) {
+      const bs = locate(block, 0, false);
+      const be = locate(block, block.text.length, true);
+      if (bs && be) {
+        blockRange = doc.createRange();
+        blockRange.setStart(bs.node, bs.offset);
+        blockRange.setEnd(be.node, be.offset);
+      }
+    }
     for (let { start, end } of splitSentences(block.text, lang)) {
       // Trim whitespace so the highlight hugs the words.
       while (start < end && /\s/.test(block.text[start])) start++;
@@ -202,11 +257,11 @@ export function buildSentences(root, { lang = 'en', skipIncompleteLast = true } 
       const range = doc.createRange();
       range.setStart(a.node, a.offset);
       range.setEnd(b.node, b.offset);
-      sentences.push({ text, range, blockIndex, el: block.el });
+      sentences.push(blockRange ? { text, range, blockIndex, el: block.el, blockRange } : { text, range, blockIndex, el: block.el });
     }
   });
 
-  if (skipIncompleteLast) {
+  if (skipIncompleteLast && !isPlainText) {
     // Drop the trailing run of sentences without terminal punctuation: a sentence cut off at the
     // page boundary, plus any trailing chrome ("Next chapter") after it. Never drop everything.
     let keep = sentences.length;

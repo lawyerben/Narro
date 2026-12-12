@@ -79,8 +79,11 @@ function main() {
     const s = state.sentences[i];
     if (kindle) return kindle.highlight(upcoming ? null : s);
     if (!s || !globalThis.CSS?.highlights) return;
-    const block = document.createRange();
-    block.selectNodeContents(s.el);
+    let block = s.blockRange;
+    if (!block) {
+      block = document.createRange();
+      block.selectNodeContents(s.el);
+    }
     const blockHl = new Highlight(block);
     const sentenceHl = new Highlight(s.range);
     sentenceHl.priority = 1;
