@@ -755,7 +755,7 @@ function main() {
 
   // A script left from before an update gives way to this one: the old player goes, quietly.
   document.dispatchEvent(new CustomEvent('narro-replaced'));
-  document.querySelectorAll('#ai-reader-host, #narro-reader-mode, #narro-reader-mode-style').forEach((old) => old.remove()); // older versions
+  document.querySelectorAll('#ai-reader-host, #narro-reader-mode, #narro-reader-mode-style, #narro-reader-scrollbar').forEach((old) => old.remove()); // older versions
   document.addEventListener('narro-replaced', () => {
     cancelPick();
     stop({ report: false });

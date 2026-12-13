@@ -152,10 +152,9 @@ const READER_CSS = `
   height: 100dvh !important;
   max-height: 100dvh !important;
   z-index: 2147483645 !important;
-  overflow-y: scroll !important;
+  overflow-y: auto !important;
   overflow-x: hidden !important;
-  scrollbar-width: auto !important;
-  scrollbar-color: auto !important;
+  scrollbar-width: none !important;
   color-scheme: light dark;
   box-sizing: border-box !important;
   outline: none !important;
@@ -168,14 +167,14 @@ const READER_CSS = `
   --nr-border: rgba(0, 0, 0, 0.1);
   --nr-link: #1d6ce0;
   --nr-bar-bg: rgba(255, 255, 255, 0.78);
-  --nr-scroll-track: transparent;
-  --nr-scroll-track-hover: rgba(0, 0, 0, 0.03);
-  --nr-scroll-track-border: rgba(0, 0, 0, 0.14);
-  --nr-scroll-thumb: rgba(0, 0, 0, 0.42);
-  --nr-scroll-thumb-hover: rgba(0, 0, 0, 0.54);
   --nr-font: 19px;
   background: var(--nr-bg);
   color: var(--nr-fg);
+}
+#${READER_HOST_ID}::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
 #${READER_HOST_ID}[data-theme="light"] {
   color-scheme: light;
@@ -190,10 +189,6 @@ const READER_CSS = `
     --nr-border: rgba(255, 255, 255, 0.12);
     --nr-link: #7ab0ff;
     --nr-bar-bg: rgba(34, 34, 38, 0.78);
-    --nr-scroll-track-hover: rgba(255, 255, 255, 0.03);
-    --nr-scroll-track-border: rgba(255, 255, 255, 0.14);
-    --nr-scroll-thumb: rgba(255, 255, 255, 0.48);
-    --nr-scroll-thumb-hover: rgba(255, 255, 255, 0.58);
   }
 }
 #${READER_HOST_ID}[data-theme="dark"] {
@@ -205,10 +200,6 @@ const READER_CSS = `
   --nr-border: rgba(255, 255, 255, 0.12);
   --nr-link: #7ab0ff;
   --nr-bar-bg: rgba(34, 34, 38, 0.78);
-  --nr-scroll-track-hover: rgba(255, 255, 255, 0.03);
-  --nr-scroll-track-border: rgba(255, 255, 255, 0.14);
-  --nr-scroll-thumb: rgba(255, 255, 255, 0.48);
-  --nr-scroll-thumb-hover: rgba(255, 255, 255, 0.58);
 }
 #${READER_HOST_ID}[data-theme="sepia"] {
   color-scheme: light;
@@ -219,46 +210,6 @@ const READER_CSS = `
   --nr-border: rgba(59, 47, 33, 0.14);
   --nr-link: #8f4f1d;
   --nr-bar-bg: rgba(246, 239, 224, 0.85);
-  --nr-scroll-track-hover: rgba(59, 47, 33, 0.03);
-  --nr-scroll-track-border: rgba(59, 47, 33, 0.14);
-  --nr-scroll-thumb: rgba(59, 47, 33, 0.40);
-  --nr-scroll-thumb-hover: rgba(59, 47, 33, 0.52);
-}
-#${READER_HOST_ID}::-webkit-scrollbar {
-  display: block !important;
-  width: 14px !important;
-  height: 14px !important;
-  background: transparent !important;
-}
-#${READER_HOST_ID}::-webkit-scrollbar-button {
-  display: none !important;
-  width: 0 !important;
-  height: 0 !important;
-}
-#${READER_HOST_ID}::-webkit-scrollbar-track {
-  background: var(--nr-scroll-track) !important;
-  border-left: 1px solid transparent !important;
-}
-#${READER_HOST_ID}::-webkit-scrollbar-track:hover {
-  background: var(--nr-scroll-track-hover) !important;
-  border-left: 1px solid var(--nr-scroll-track-border) !important;
-}
-#${READER_HOST_ID}::-webkit-scrollbar-thumb {
-  min-height: 44px !important;
-  background-color: var(--nr-scroll-thumb) !important;
-  border-radius: 999px !important;
-  border: 3px solid transparent !important;
-  border-left-width: 6px !important;
-  border-right-width: 2px !important;
-  background-clip: content-box !important;
-}
-#${READER_HOST_ID}::-webkit-scrollbar-thumb:hover,
-#${READER_HOST_ID}::-webkit-scrollbar-thumb:active {
-  background-color: var(--nr-scroll-thumb-hover) !important;
-  border: 2px solid transparent !important;
-  border-left-width: 3px !important;
-  border-right-width: 1px !important;
-  background-clip: content-box !important;
 }
 #${READER_HOST_ID}, #${READER_HOST_ID} * {
   box-sizing: border-box;
@@ -362,9 +313,186 @@ const READER_CSS = `
 #${READER_HOST_ID} .nr-article th { background: var(--nr-surface); font-weight: 600; }
 `;
 
+const SCROLLBAR_HOST_ID = 'narro-reader-scrollbar';
+const MIN_THUMB_PX = 40;
+const TRACK_PAD_PX = 4;
+
+const SCROLLBAR_CSS = `
+:host { color-scheme: light dark; }
+.track {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  box-sizing: border-box;
+  border-left: 1px solid transparent;
+  background: transparent;
+  user-select: none;
+  touch-action: none;
+  transition: border-color 120ms ease, background-color 120ms ease;
+  --sb-thumb: rgba(0, 0, 0, 0.38);
+  --sb-thumb-hover: rgba(0, 0, 0, 0.52);
+  --sb-border: rgba(0, 0, 0, 0.14);
+  --sb-track-hover: rgba(0, 0, 0, 0.02);
+}
+.track[hidden] { display: none; }
+@media (prefers-color-scheme: dark) {
+  .track[data-theme="auto"] {
+    --sb-thumb: rgba(255, 255, 255, 0.50);
+    --sb-thumb-hover: rgba(255, 255, 255, 0.58);
+    --sb-border: rgba(255, 255, 255, 0.14);
+    --sb-track-hover: rgba(255, 255, 255, 0.02);
+  }
+}
+.track[data-theme="dark"] {
+  --sb-thumb: rgba(255, 255, 255, 0.50);
+  --sb-thumb-hover: rgba(255, 255, 255, 0.58);
+  --sb-border: rgba(255, 255, 255, 0.14);
+  --sb-track-hover: rgba(255, 255, 255, 0.02);
+}
+.track[data-theme="sepia"] {
+  --sb-thumb: rgba(59, 47, 33, 0.38);
+  --sb-thumb-hover: rgba(59, 47, 33, 0.52);
+  --sb-border: rgba(59, 47, 33, 0.14);
+  --sb-track-hover: rgba(59, 47, 33, 0.02);
+}
+.track:hover,
+.track.dragging {
+  border-left-color: var(--sb-border);
+  background: var(--sb-track-hover);
+}
+.thumb {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  width: 6px;
+  border-radius: 999px;
+  background: var(--sb-thumb);
+  transition: width 120ms ease, right 120ms ease, background-color 120ms ease;
+}
+.track:hover .thumb,
+.track.dragging .thumb {
+  width: 9px;
+  right: 1px;
+  background: var(--sb-thumb-hover);
+}
+`;
+
+function isDarkBackground(el, win) {
+  const bg = win?.getComputedStyle?.(el)?.backgroundColor || '';
+  const m = bg.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i);
+  if (!m) return false;
+  return (Number(m[1]) * 299 + Number(m[2]) * 587 + Number(m[3]) * 114) / 1000 < 128;
+}
+
+function createOverlayScrollbar(doc, scrollEl, contentEl) {
+  const win = doc.defaultView || globalThis;
+  const host = doc.createElement('div');
+  host.id = SCROLLBAR_HOST_ID;
+  host.style.cssText = 'all: initial; position: fixed; top: 0; right: 0; height: 100vh; height: 100dvh; width: 14px; z-index: 2147483646; pointer-events: none;';
+  const root = host.attachShadow({ mode: 'closed' });
+  root.innerHTML = `<style>${SCROLLBAR_CSS}</style><div class="track" hidden><div class="thumb"></div></div>`;
+  const track = root.querySelector('.track');
+  const thumb = root.querySelector('.thumb');
+
+  let metrics = { maxScroll: 0, availH: 0, thumbH: 0, maxTop: 0 };
+
+  function update() {
+    const clientH = scrollEl.clientHeight;
+    const scrollH = scrollEl.scrollHeight;
+    const maxScroll = scrollH - clientH;
+    if (maxScroll <= 1 || clientH <= 0) {
+      track.hidden = true;
+      host.style.pointerEvents = 'none';
+      metrics = { maxScroll: 0, availH: 0, thumbH: 0, maxTop: 0 };
+      return;
+    }
+    const availH = Math.max(0, clientH - TRACK_PAD_PX * 2);
+    const thumbH = Math.max(MIN_THUMB_PX, Math.min(availH, Math.round((clientH / scrollH) * availH)));
+    const maxTop = Math.max(0, availH - thumbH);
+    const ratio = Math.min(1, Math.max(0, scrollEl.scrollTop / maxScroll));
+    const top = TRACK_PAD_PX + ratio * maxTop;
+    metrics = { maxScroll, availH, thumbH, maxTop };
+    thumb.style.height = `${thumbH}px`;
+    thumb.style.transform = `translateY(${top}px)`;
+    track.hidden = false;
+    host.style.pointerEvents = 'auto';
+  }
+
+  function setTheme(theme) {
+    const effective = theme !== 'sepia' && isDarkBackground(scrollEl, win) ? 'dark' : theme;
+    track.dataset.theme = effective;
+  }
+
+  let drag = null;
+  track.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || metrics.maxScroll <= 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.target === thumb) {
+      drag = { startY: e.clientY, startScrollTop: scrollEl.scrollTop };
+    } else {
+      const targetTop = Math.max(0, Math.min(metrics.maxTop, e.clientY - TRACK_PAD_PX - metrics.thumbH / 2));
+      scrollEl.scrollTop = metrics.maxTop > 0 ? (targetTop / metrics.maxTop) * metrics.maxScroll : 0;
+      drag = { startY: e.clientY, startScrollTop: scrollEl.scrollTop };
+    }
+    track.classList.add('dragging');
+    track.setPointerCapture?.(e.pointerId);
+  });
+
+  track.addEventListener('pointermove', (e) => {
+    if (!drag || metrics.maxTop <= 0) return;
+    e.preventDefault();
+    const deltaY = e.clientY - drag.startY;
+    scrollEl.scrollTop = drag.startScrollTop + (deltaY / metrics.maxTop) * metrics.maxScroll;
+  });
+
+  const endDrag = (e) => {
+    if (!drag) return;
+    drag = null;
+    track.classList.remove('dragging');
+    if (e?.pointerId != null) track.releasePointerCapture?.(e.pointerId);
+  };
+  track.addEventListener('pointerup', endDrag);
+  track.addEventListener('pointercancel', endDrag);
+
+  const onScroll = () => update();
+  scrollEl.addEventListener('scroll', onScroll, { passive: true });
+  win.addEventListener?.('resize', onScroll, { passive: true });
+
+  let ro = null;
+  if (typeof win.ResizeObserver === 'function') {
+    ro = new win.ResizeObserver(onScroll);
+    ro.observe(scrollEl);
+    ro.observe(contentEl);
+  }
+
+  doc.documentElement.append(host);
+  let themeTimer = null;
+
+  return {
+    host,
+    update,
+    setTheme,
+    scheduleSync(theme) {
+      clearTimeout(themeTimer);
+      themeTimer = setTimeout(() => { setTheme(theme); update(); }, 150);
+    },
+    destroy() {
+      clearTimeout(themeTimer);
+      scrollEl.removeEventListener('scroll', onScroll);
+      win.removeEventListener?.('resize', onScroll);
+      ro?.disconnect();
+      host.remove();
+    },
+  };
+}
+
 export function createReaderMode({ doc = document, onClose } = {}) {
   let overlay = null;
   let articleEl = null;
+  let scrollbar = null;
   let styleEl = null;
   let prevOverflow = '';
   let prefs = { ...DEFAULT_PREFS };
@@ -393,6 +521,8 @@ export function createReaderMode({ doc = document, onClose } = {}) {
     overlay.style.setProperty('--nr-font', `${prefs.fontSize}px`);
     const themeBtn = overlay.querySelector('.nr-theme');
     if (themeBtn) themeBtn.title = THEME_LABELS[prefs.theme];
+    scrollbar?.setTheme(prefs.theme);
+    scrollbar?.update();
   }
 
   async function open() {
@@ -441,7 +571,6 @@ export function createReaderMode({ doc = document, onClose } = {}) {
     articleEl.append(extracted.body);
 
     overlay.append(controls, articleEl);
-    applyPrefs();
 
     controls.querySelector('.nr-dec').onclick = () => {
       prefs.fontSize = Math.max(MIN_FONT, prefs.fontSize - 1);
@@ -466,12 +595,21 @@ export function createReaderMode({ doc = document, onClose } = {}) {
     prevOverflow = doc.documentElement.style.overflow;
     doc.documentElement.style.overflow = 'hidden';
     doc.documentElement.append(overlay);
+    scrollbar = createOverlayScrollbar(doc, overlay, articleEl);
+    applyPrefs();
+    scrollbar.scheduleSync(prefs.theme);
+    doc.defaultView?.requestAnimationFrame?.(() => {
+      scrollbar?.setTheme(prefs.theme);
+      scrollbar?.update();
+    });
     overlay.focus?.({ preventScroll: true });
     return true;
   }
 
   function close() {
     if (!overlay) return;
+    scrollbar?.destroy();
+    scrollbar = null;
     overlay.remove();
     overlay = null;
     articleEl = null;
@@ -484,6 +622,8 @@ export function createReaderMode({ doc = document, onClose } = {}) {
     isOpen: () => !!overlay,
     articleElement: () => articleEl,
     scrollContainer: () => overlay,
-    containsTarget: (target) => !!overlay?.querySelector('.nr-controls')?.contains(target),
+    containsTarget: (target) => !!overlay?.querySelector('.nr-controls')?.contains(target)
+      || target === scrollbar?.host
+      || !!scrollbar?.host?.contains?.(target),
   };
 }
