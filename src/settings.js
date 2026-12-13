@@ -57,6 +57,29 @@ export const ENGINE_ORIGINS = {
   azure: ['https://*.tts.speech.microsoft.com/*'],
 };
 
+/** Returns the host permission origin patterns required for `engine` under `settings`, or null if none. */
+export function originsForEngine(engine, settings) {
+  if (engine === 'custom') {
+    const raw = settings?.custom?.baseUrl?.trim();
+    if (!raw) return null;
+    try {
+      const { protocol, origin } = new URL(raw);
+      if (protocol === 'http:' || protocol === 'https:') return [`${origin}/*`];
+    } catch {}
+    return null;
+  }
+  if (engine === 'azure') {
+    const raw = settings?.azure?.region?.trim();
+    if (raw && /^https?:\/\//i.test(raw)) {
+      try {
+        const { protocol, origin } = new URL(raw);
+        if (protocol === 'http:' || protocol === 'https:') return [`${origin}/*`];
+      } catch {}
+    }
+  }
+  return ENGINE_ORIGINS[engine] || null;
+}
+
 // The engine chosen in the popup while Chrome asks for its access (in chrome.storage.session).
 export const PENDING_ENGINE_KEY = 'pendingEngine';
 

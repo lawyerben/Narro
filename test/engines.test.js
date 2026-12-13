@@ -156,7 +156,7 @@ test('Gemini: the JSON response is read through the same time limits', async (t)
 // --- Custom & Azure engines -----------------------------------------------------------------------
 
 import { azureSpeechUrl, customSpeechUrl } from '../src/engines.js';
-import { EDGE_TTS_VOICES, ENGINES } from '../src/settings.js';
+import { EDGE_TTS_VOICES, ENGINES, originsForEngine } from '../src/settings.js';
 
 test('Custom: resolves speech URLs with or without /audio/speech and sends OpenAI-compatible request', async () => {
   assert.equal(ENGINES.custom.label, 'Custom');
@@ -237,4 +237,12 @@ test('Custom & Azure: includes Microsoft Edge-TTS Natural Online Chinese and Eng
   assert.ok('en-US-AriaNeural' in EDGE_TTS_VOICES);
   assert.ok('en-GB-SoniaNeural' in EDGE_TTS_VOICES);
   assert.ok('en-US-AvaMultilingualNeural' in EDGE_TTS_VOICES);
+});
+
+test('originsForEngine resolves least-privilege origins for on-demand permission requests', () => {
+  assert.deepEqual(originsForEngine('openai', {}), ['https://api.openai.com/*']);
+  assert.deepEqual(originsForEngine('azure', { azure: { region: 'eastus' } }), ['https://*.tts.speech.microsoft.com/*']);
+  assert.deepEqual(originsForEngine('azure', { azure: { region: 'https://chinaeast2.tts.speech.azure.cn/cognitiveservices/v1' } }), ['https://chinaeast2.tts.speech.azure.cn/*']);
+  assert.deepEqual(originsForEngine('custom', { custom: { baseUrl: 'https://msxiaoxiao.xulvshi.workers.dev/v1' } }), ['https://msxiaoxiao.xulvshi.workers.dev/*']);
+  assert.equal(originsForEngine('system', {}), null);
 });

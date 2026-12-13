@@ -1,5 +1,5 @@
 import {
-  getSettings, saveSettings, ENGINE_ORIGINS, PENDING_ENGINE_KEY, EDGE_TTS_VOICES, OPENAI_VOICES, GEMINI_VOICES,
+  getSettings, saveSettings, originsForEngine, PENDING_ENGINE_KEY, EDGE_TTS_VOICES, OPENAI_VOICES, GEMINI_VOICES,
 } from './settings.js';
 import { PAGE_SHORTCUTS, shortcutKeys } from './shortcuts.js';
 import { enhanceSelects } from './select.js';
@@ -17,21 +17,8 @@ const ENGINE_SERVICES = {
 };
 const CLOUD_ENGINES = new Set(['openai', 'elevenlabs', 'gemini', 'openrouter', 'azure', 'custom']);
 
-function originsForEngine(engine) {
-  if (engine === 'custom') {
-    const raw = settings?.custom?.baseUrl?.trim();
-    if (!raw) return null;
-    try {
-      const { protocol, origin } = new URL(raw);
-      if (protocol === 'http:' || protocol === 'https:') return [`${origin}/*`];
-    } catch {}
-    return null;
-  }
-  return ENGINE_ORIGINS[engine];
-}
-
 async function ensureEngineAccess(engine) {
-  const origins = originsForEngine(engine);
+  const origins = originsForEngine(engine, settings);
   if (!origins) return true;
   if (await chrome.permissions.contains({ origins })) return true;
   // Chrome closes the popup while it asks, so this page may not see the answer: save what's been
