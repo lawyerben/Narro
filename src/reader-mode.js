@@ -144,12 +144,21 @@ export function extractReadableContent(doc = document) {
 const READER_CSS = `
 #${READER_HOST_ID} {
   all: initial;
-  position: fixed;
-  inset: 0;
-  z-index: 2147483645;
-  overflow-y: auto;
-  overflow-x: hidden;
-  box-sizing: border-box;
+  display: block !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  z-index: 2147483645 !important;
+  overflow-y: scroll !important;
+  overflow-x: hidden !important;
+  scrollbar-width: auto !important;
+  scrollbar-color: auto !important;
+  color-scheme: light dark;
+  box-sizing: border-box !important;
+  outline: none !important;
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   -webkit-font-smoothing: antialiased;
   --nr-bg: #ffffff;
@@ -159,12 +168,19 @@ const READER_CSS = `
   --nr-border: rgba(0, 0, 0, 0.1);
   --nr-link: #1d6ce0;
   --nr-bar-bg: rgba(255, 255, 255, 0.78);
+  --nr-scroll-track: transparent;
+  --nr-scroll-thumb: rgba(0, 0, 0, 0.28);
+  --nr-scroll-thumb-hover: rgba(0, 0, 0, 0.46);
   --nr-font: 19px;
   background: var(--nr-bg);
   color: var(--nr-fg);
 }
+#${READER_HOST_ID}[data-theme="light"] {
+  color-scheme: light;
+}
 @media (prefers-color-scheme: dark) {
   #${READER_HOST_ID}[data-theme="auto"] {
+    color-scheme: dark;
     --nr-bg: #1e1e20;
     --nr-fg: #e2e2e5;
     --nr-muted: #9a9aa2;
@@ -172,9 +188,12 @@ const READER_CSS = `
     --nr-border: rgba(255, 255, 255, 0.12);
     --nr-link: #7ab0ff;
     --nr-bar-bg: rgba(34, 34, 38, 0.78);
+    --nr-scroll-thumb: rgba(255, 255, 255, 0.28);
+    --nr-scroll-thumb-hover: rgba(255, 255, 255, 0.48);
   }
 }
 #${READER_HOST_ID}[data-theme="dark"] {
+  color-scheme: dark;
   --nr-bg: #1e1e20;
   --nr-fg: #e2e2e5;
   --nr-muted: #9a9aa2;
@@ -182,8 +201,11 @@ const READER_CSS = `
   --nr-border: rgba(255, 255, 255, 0.12);
   --nr-link: #7ab0ff;
   --nr-bar-bg: rgba(34, 34, 38, 0.78);
+  --nr-scroll-thumb: rgba(255, 255, 255, 0.28);
+  --nr-scroll-thumb-hover: rgba(255, 255, 255, 0.48);
 }
 #${READER_HOST_ID}[data-theme="sepia"] {
+  color-scheme: light;
   --nr-bg: #f6efe0;
   --nr-fg: #3b2f21;
   --nr-muted: #786552;
@@ -191,6 +213,27 @@ const READER_CSS = `
   --nr-border: rgba(59, 47, 33, 0.14);
   --nr-link: #8f4f1d;
   --nr-bar-bg: rgba(246, 239, 224, 0.85);
+  --nr-scroll-thumb: rgba(59, 47, 33, 0.28);
+  --nr-scroll-thumb-hover: rgba(59, 47, 33, 0.46);
+}
+#${READER_HOST_ID}::-webkit-scrollbar {
+  display: block !important;
+  width: 10px !important;
+  height: 10px !important;
+  background: var(--nr-scroll-track) !important;
+}
+#${READER_HOST_ID}::-webkit-scrollbar-track {
+  background: var(--nr-scroll-track) !important;
+}
+#${READER_HOST_ID}::-webkit-scrollbar-thumb {
+  background: var(--nr-scroll-thumb) !important;
+  border-radius: 999px !important;
+  border: 2px solid transparent !important;
+  background-clip: content-box !important;
+}
+#${READER_HOST_ID}::-webkit-scrollbar-thumb:hover {
+  background: var(--nr-scroll-thumb-hover) !important;
+  background-clip: content-box !important;
 }
 #${READER_HOST_ID}, #${READER_HOST_ID} * {
   box-sizing: border-box;
@@ -198,7 +241,7 @@ const READER_CSS = `
 #${READER_HOST_ID} .nr-controls {
   position: fixed;
   top: 14px;
-  right: 18px;
+  right: 22px;
   z-index: 2;
   display: flex;
   align-items: center;
@@ -334,15 +377,16 @@ export function createReaderMode({ doc = document, onClose } = {}) {
 
     await loadPrefs();
 
-    if (!styleEl) {
+    if (!styleEl || !styleEl.isConnected) {
       styleEl = doc.createElement('style');
       styleEl.id = READER_STYLE_ID;
       styleEl.textContent = READER_CSS;
-      doc.head.append(styleEl);
+      (doc.head || doc.documentElement).append(styleEl);
     }
 
     overlay = doc.createElement('div');
     overlay.id = READER_HOST_ID;
+    overlay.tabIndex = -1;
     overlay.setAttribute('role', 'region');
     overlay.setAttribute('aria-label', 'Reading mode');
 
@@ -397,6 +441,7 @@ export function createReaderMode({ doc = document, onClose } = {}) {
     prevOverflow = doc.documentElement.style.overflow;
     doc.documentElement.style.overflow = 'hidden';
     doc.documentElement.append(overlay);
+    overlay.focus?.({ preventScroll: true });
     return true;
   }
 
