@@ -684,7 +684,7 @@ function main() {
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg.type === 'ping') {
-      sendResponse({ pong: true });
+      sendResponse({ pong: true, readerMode: readerMode.isOpen() });
       return;
     }
     if (msg.type === 'control') {

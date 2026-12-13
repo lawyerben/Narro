@@ -16,6 +16,9 @@
   --primary-bg: #2f5e40;
   --primary-fg: #f3f7f4;
   --primary-hover: #38704c;
+  --active-bg: color-mix(in oklch, var(--green) 16%, var(--bg));
+  --active-hover: color-mix(in oklch, var(--green) 24%, var(--bg));
+  --active-fg: #215734;
   --error: #c2410c;
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%236b6862' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   color-scheme: light dark;
@@ -32,6 +35,9 @@
     --primary-bg: #2d5a3d;
     --primary-fg: #e2ebe5;
     --primary-hover: #376d4a;
+    --active-bg: color-mix(in oklch, var(--green) 20%, var(--bg));
+    --active-hover: color-mix(in oklch, var(--green) 28%, var(--bg));
+    --active-fg: #8be0a4;
     --error: #fb923c;
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%23a39f97' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   }
@@ -54,7 +60,7 @@
 ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.45 system-ui, -apple-system, sans-serif; }
-main { width: 360px; padding: 16px; margin: 0 auto; }
+main { width: 400px; padding: 16px; margin: 0 auto; }
 
 header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
 .logo { display: block; flex: none; border-radius: 7px; }
@@ -180,6 +186,8 @@ button.primary { color: var(--primary-fg); background: var(--primary-bg); border
 button.primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
 button.secondary { color: var(--fg); background: transparent; border: 1px solid var(--border-strong); padding: 0 8px; }
 button.secondary:hover { background: var(--field); }
+button.secondary.active { color: var(--active-fg); background: var(--active-bg); border-color: var(--green); }
+button.secondary.active:hover { background: var(--active-hover); }
 button.primary:focus-visible, button.secondary:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 
 .note { margin: 0; color: var(--muted); }

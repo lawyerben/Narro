@@ -127,15 +127,17 @@ test('createReaderMode opens overlay, adjusts font size and theme, and restores 
   dom.window.close();
 });
 
-test('popup header places Reader button on the same row and removes the Narro title text', async () => {
+test('popup header places Reading mode button on the same row and removes the Narro title text', async () => {
   const html = await readFile(new URL('../src/options.html', import.meta.url), 'utf8');
   const dom = new JSDOM(html);
   const header = dom.window.document.querySelector('header');
   assert.ok(header);
   assert.equal(header.querySelector('h1'), null, 'Narro heading removed');
   assert.doesNotMatch(header.textContent, /\bNarro\b/);
-  const buttons = [...header.querySelectorAll('.actions button')].map((b) => b.id);
-  assert.deepEqual(buttons, ['reader', 'pick', 'read']);
+  const buttons = [...header.querySelectorAll('.actions button')];
+  assert.deepEqual(buttons.map((b) => b.id), ['reader', 'pick', 'read']);
+  assert.equal(buttons[0].textContent.trim(), 'Reading mode');
+  assert.equal(buttons[0].getAttribute('aria-pressed'), 'false');
   dom.window.close();
 });
 
@@ -171,14 +173,22 @@ test('content script toggles reading mode via popup action, toolbar button, and 
   const sendControl = (action) => {
     for (const l of listeners) l({ type: 'control', action }, {}, () => {});
   };
+  const ping = () => {
+    let response;
+    for (const l of listeners) l({ type: 'ping' }, {}, (res) => { response = { ...res }; });
+    return response;
+  };
   const root = () => window.document.getElementById('ai-reader-host')?.shadowRoot;
 
   try {
+    assert.deepEqual(ping(), { pong: true, readerMode: false });
+
     // Open via popup control message.
     sendControl('reader-mode');
     await wait(50);
 
     assert.ok(window.document.getElementById(READER_HOST_ID), 'reading mode overlay is mounted');
+    assert.deepEqual(ping(), { pong: true, readerMode: true });
     const toolbar = root();
     assert.ok(toolbar, 'floating toolbar is shown');
     const readerBtn = toolbar.querySelector('.reader');
@@ -191,17 +201,20 @@ test('content script toggles reading mode via popup action, toolbar button, and 
     await wait(50);
     assert.equal(window.document.getElementById(READER_HOST_ID), null);
     assert.equal(readerBtn.classList.contains('active'), false);
+    assert.deepEqual(ping(), { pong: true, readerMode: false });
 
     // Reopen via toolbar button, then close via Escape key.
     readerBtn.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     await wait(50);
     assert.ok(window.document.getElementById(READER_HOST_ID));
     assert.equal(readerBtn.classList.contains('active'), true);
+    assert.deepEqual(ping(), { pong: true, readerMode: true });
 
     window.document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await wait(50);
     assert.equal(window.document.getElementById(READER_HOST_ID), null);
     assert.equal(readerBtn.classList.contains('active'), false);
+    assert.deepEqual(ping(), { pong: true, readerMode: false });
   } finally {
     sendControl('stop');
     dom.window.close();

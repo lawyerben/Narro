@@ -297,10 +297,29 @@ async function init() {
   updateStyleField();
 
   // The read buttons only make sense in the toolbar popup, where the active tab is the page.
-  $('.actions').hidden = !location.search.includes('popup');
+  const isPopup = location.search.includes('popup');
+  $('.actions').hidden = !isPopup;
   $('#reader').onclick = () => startOnPage('reader-mode');
   $('#read').onclick = () => startOnPage('toggle');
   $('#pick').onclick = () => startOnPage('pick');
+
+  function setReaderButtonActive(active) {
+    const btn = $('#reader');
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+    btn.title = active ? 'Exit reading mode' : 'Enter reading mode';
+  }
+
+  async function syncReaderButton() {
+    if (!isPopup) return;
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+    if (!tab?.id || /^(chrome|edge|about|chrome-extension):/.test(tab.url || '')) {
+      setReaderButtonActive(false);
+      return;
+    }
+    const res = await chrome.tabs.sendMessage(tab.id, { type: 'ping' }).catch(() => null);
+    setReaderButtonActive(Boolean(res?.readerMode));
+  }
 
   async function startOnPage(mode) {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -316,6 +335,7 @@ async function init() {
     else window.close();
   }
 
+  syncReaderButton();
   renderShortcuts();
   setUpNowReading();
   $('#change-shortcuts').onclick = () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
