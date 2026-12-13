@@ -4,8 +4,9 @@ import { buildSentences, findContentRoot, sentenceAt } from './text.js';
 import { getSettings, saveSettings } from './settings.js';
 import { createKindleReader, isKindleUrl, visualSentenceAt } from './kindle.js';
 import { chunkBounds, chunkEnd, chunkText, sentenceAtFraction, sentenceEndFraction, startsNewBlock } from './chunks.js';
-import { pageKey, loadPosition, savePosition, clearPosition, findPosition } from './positions.js';
+import { pageKey, loadPosition, savePosition, clearPosition, findPosition, fingerprint } from './positions.js';
 import { PAGE_SHORTCUTS } from './shortcuts.js';
+import { createReaderMode } from './reader-mode.js';
 
 // Seconds of the second-to-last sentence left when a Kindle page is turned early (as in offscreen.js).
 const EARLY_TURN_LEAD = 1.5;
@@ -34,7 +35,11 @@ function main() {
     preparing: false,
     sourceInfo: '',
     quick: 0, // one-sentence clips still to come after a start or jump
+    readerMode: false,
   };
+  const readerMode = createReaderMode({
+    onClose: () => onReaderModeToggled(),
+  });
   let preparation;
   // The user turned the page (or resized the window) themselves. The reader's own page turn is
   // handled by nextKindlePage(), which clears this monitor before pressing Next.
@@ -102,14 +107,17 @@ function main() {
     const rect = range.getBoundingClientRect();
     const margin = 80;
     if (rect.top < margin || rect.bottom > innerHeight - margin - 80) {
-      scrollBy({ top: rect.top - innerHeight / 3, behavior: 'smooth' });
+      const scroller = readerMode.scrollContainer();
+      const top = rect.top - innerHeight / 3;
+      if (scroller) scroller.scrollBy({ top, behavior: 'smooth' });
+      else scrollBy({ top, behavior: 'smooth' });
     }
   }
 
   // --- Reading list -----------------------------------------------------------------------------
 
   function build() {
-    const root = findContentRoot();
+    const root = readerMode.isOpen() ? readerMode.articleElement() : findContentRoot();
     state.sentences = buildSentences(root, {
       lang: document.documentElement.lang || navigator.language || 'en',
       skipIncompleteLast: state.settings.skipIncompleteLast,
@@ -513,7 +521,63 @@ function main() {
     return onText ? i : -1;
   }
 
-  const onPlayer = (e) => e.target?.id === 'ai-reader-host';
+  async function onReaderModeToggled() {
+    state.readerMode = readerMode.isOpen();
+    if (!state.settings) {
+      state.settings = await getSettings();
+      state.rate = state.settings.rate;
+    }
+    const prevIdx = state.idx;
+    const prevText = state.sentences[prevIdx]?.text;
+    const prevChunk = state.chunk;
+    clearHighlight();
+    build();
+    if (state.sentences.length) {
+      let nextIdx = Math.min(prevIdx, state.sentences.length - 1);
+      if (prevText) {
+        const matched = findPosition(state.sentences, { fp: fingerprint(prevText), idx: prevIdx }, { allowIndex: false });
+        if (matched >= 0) nextIdx = matched;
+      }
+      state.idx = nextIdx;
+      if (prevChunk) {
+        const span = prevChunk.end - prevChunk.start;
+        state.chunk = { start: nextIdx, end: Math.min(state.sentences.length - 1, nextIdx + span) };
+      }
+      if (state.status !== 'idle') highlight(state.idx);
+    } else {
+      state.idx = 0;
+      state.chunk = null;
+    }
+    ui.render();
+  }
+
+  async function toggleReaderMode() {
+    if (!connected()) return disconnected();
+    if (kindle) {
+      ui.show();
+      ui.setInfo('Reading mode is not available on Kindle.');
+      return;
+    }
+    if (readerMode.isOpen()) {
+      readerMode.close();
+      await onReaderModeToggled();
+      return;
+    }
+    if (!state.settings) {
+      state.settings = await getSettings();
+      state.rate = state.settings.rate;
+    }
+    const opened = await readerMode.open();
+    if (!opened) {
+      ui.show();
+      ui.setInfo('No readable text found on this page.');
+      return;
+    }
+    await onReaderModeToggled();
+    ui.show();
+  }
+
+  const onPlayer = (e) => e.target?.id === 'ai-reader-host' || readerMode.containsTarget(e.target);
 
   document.addEventListener('mousemove', (e) => {
     if (!state.picking || hoverFrame) return;
@@ -574,10 +638,17 @@ function main() {
   document.addEventListener('keydown', (e) => {
     if (kindle && (state.preparing || state.status !== 'idle') && !state.picking && !e.altKey && !onPlayer(e)
       && ['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) stop();
-    if (state.picking && e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      cancelPick();
+    if (e.key === 'Escape') {
+      if (state.picking) {
+        e.preventDefault();
+        e.stopPropagation();
+        cancelPick();
+      } else if (readerMode.isOpen()) {
+        e.preventDefault();
+        e.stopPropagation();
+        readerMode.close();
+        onReaderModeToggled();
+      }
     }
   }, true);
 
@@ -606,7 +677,8 @@ function main() {
   const controls = {
     toggle, next, prev,
     pick: startPick,
-    stop: () => { cancelPick(); stop(); ui.hide(); },
+    'reader-mode': toggleReaderMode,
+    stop: () => { cancelPick(); stop(); readerMode.close(); state.readerMode = false; ui.hide(); },
     'from-selection': () => { stop(); start(true); },
   };
 
@@ -683,10 +755,12 @@ function main() {
 
   // A script left from before an update gives way to this one: the old player goes, quietly.
   document.dispatchEvent(new CustomEvent('narro-replaced'));
-  document.querySelectorAll('#ai-reader-host').forEach((old) => old.remove()); // older versions
+  document.querySelectorAll('#ai-reader-host, #narro-reader-mode, #narro-reader-mode-style').forEach((old) => old.remove()); // older versions
   document.addEventListener('narro-replaced', () => {
     cancelPick();
     stop({ report: false });
+    readerMode.close();
+    state.readerMode = false;
     ui.hide();
   });
 
@@ -696,8 +770,9 @@ function main() {
     onToggle: toggle,
     onPrev: prev,
     onNext: next,
-    onClose: () => { cancelPick(); stop(); ui.hide(); },
+    onClose: () => { cancelPick(); stop(); readerMode.close(); state.readerMode = false; ui.hide(); },
     onPick: startPick,
+    onReader: toggleReaderMode,
     onSlower: () => setRate(state.rate - 0.1),
     onFaster: () => setRate(state.rate + 0.1),
     // Try again from the sentence that failed (a Kindle page is recognised again).
@@ -737,6 +812,7 @@ function createPlayer(h) {
       button.play { width: 38px; height: 38px; background: #4fb56e; color: #1a1917; }
       button.play:hover { filter: brightness(1.08); background: #4fb56e; }
       button.slower svg, button.faster svg { width: 20px; height: 20px; }
+      button.reader.active { color: #4fb56e; background: var(--hover); }
       /* Choosing where to start is the main thing to do besides play, so it shares the play button's green. */
       button.pick { background: #4fb56e; color: #1a1917; transition: background .25s ease, box-shadow .25s ease; }
       button.pick:hover { filter: brightness(1.08); background: #4fb56e; }
@@ -816,6 +892,7 @@ function createPlayer(h) {
       <span class="sep"></span>
       <span class="buffer" role="meter" aria-label="Buffered speech" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"><b></b></span>
       <span class="info" hidden><span class="text"></span></span>
+      <button class="reader" title="Reading mode"><svg viewBox="0 0 24 24"><path d="M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z"/></svg></button>
       <button class="pick" title="Choose where to start: click any sentence"><svg viewBox="0 0 24 24"><path d="M11 2h2v4h-2zm0 16h2v4h-2zM2 11h4v2H2zm16 0h4v2h-4zm-6-4a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></button>
       <button class="close" title="Stop and close"><svg viewBox="0 0 24 24"><path d="M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7l-1.4-1.4L9.2 12 2.9 5.7l1.4-1.4 6.3 6.3 6.3-6.3z" transform="translate(1.4 0)"/></svg></button>
     </div>
@@ -842,6 +919,7 @@ function createPlayer(h) {
   $('.close').onclick = h.onClose;
   $('.slower').onclick = h.onSlower;
   $('.faster').onclick = h.onFaster;
+  $('.reader').onclick = h.onReader;
   $('.pick').onclick = h.onPick;
 
   // --- Position: draggable, remembered across pages and sessions ---
@@ -1109,6 +1187,9 @@ function createPlayer(h) {
       const rateLabel = `${s.rate.toFixed(1)}×`;
       $('.slower').title = `Slower (${rateLabel})`;
       $('.faster').title = `Faster (${rateLabel})`;
+      const readerBtn = $('.reader');
+      readerBtn.classList.toggle('active', !!s.readerMode);
+      readerBtn.title = s.readerMode ? 'Exit reading mode' : 'Reading mode';
       $('.buffer').classList.toggle('off', s.settings?.engine === 'system'); // speaks as it goes
       if (!info.text) paintInfo(); // the placeholder may have changed
     },

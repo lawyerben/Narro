@@ -38,7 +38,7 @@ function findPlainTextPre(doc) {
       if (node === pres[0]) return false;
       if (node.nodeType === Node.TEXT_NODE) return node.data.trim().length > 0;
       if (node.nodeType !== Node.ELEMENT_NODE) return false;
-      if (node.id === 'ai-reader-host' || SKIP_TAGS.has(node.tagName.toUpperCase()) || !isShown(node)) return false;
+      if (node.id === 'ai-reader-host' || node.id === 'narro-reader-mode' || SKIP_TAGS.has(node.tagName.toUpperCase()) || !isShown(node)) return false;
       return node.textContent.trim().length > 0;
     });
     if (!hasOtherText) return pres[0];
@@ -84,7 +84,7 @@ function isSkipped(el, cache) {
   if (SKIP_TAGS.has(el.tagName.toUpperCase())) skip = true;
   else if (el.getAttribute('aria-hidden') === 'true' || el.hidden) skip = true;
   else if (SKIP_ROLES.has(el.getAttribute('role'))) skip = true;
-  else if (el.id === 'ai-reader-host') skip = true;
+  else if (el.id === 'ai-reader-host' || el.id === 'narro-reader-mode') skip = true;
   // A display: contents element has no box, so checkVisibility() reports it hidden even though its
   // children show (ChatGPT wraps the whole conversation in one). Its children are checked instead.
   else if (el.checkVisibility && !el.checkVisibility({ visibilityProperty: true })

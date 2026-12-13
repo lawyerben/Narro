@@ -298,6 +298,7 @@ async function init() {
 
   // The read buttons only make sense in the toolbar popup, where the active tab is the page.
   $('.actions').hidden = !location.search.includes('popup');
+  $('#reader').onclick = () => startOnPage('reader-mode');
   $('#read').onclick = () => startOnPage('toggle');
   $('#pick').onclick = () => startOnPage('pick');
 
@@ -307,7 +308,7 @@ async function init() {
       setStatus("Chrome doesn't allow reading this page.", true);
       return;
     }
-    if (!await ensureEngineAccess(settings.engine)) return;
+    if (mode !== 'reader-mode' && !await ensureEngineAccess(settings.engine)) return;
     clearTimeout(saveTimer);
     await saveSettings(settings);
     const res = await chrome.runtime.sendMessage({ type: 'start-reading', tabId: tab.id, mode });
