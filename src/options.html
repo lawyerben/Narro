@@ -32,7 +32,9 @@
         <span class="row">Speed <output id="rate-out"></output></span>
         <input type="range" data-key="rate" min="0.5" max="3" step="0.1">
       </label>
+    </section>
 
+    <section>
       <label class="field">
         <span>Voice engine</span>
         <select id="engine">
@@ -49,8 +51,6 @@
           </optgroup>
         </select>
       </label>
-
-      <p class="privacy-notice" id="cloud-disclosure" hidden>Cloud voices send the text you choose to read to the selected provider, using your API key. <a href="https://swrdfish.github.io/Narro/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
 
       <div class="engine" data-engine="openai">
         <div class="field"><label for="openai-key">API key</label>
@@ -101,6 +101,8 @@
       <div class="engine" data-engine="system">
         <label class="field"><span>Voice</span><select data-key="system.voiceName" id="system-voices"></select></label>
       </div>
+
+      <p class="privacy-notice" id="cloud-disclosure" hidden>Cloud voices send the text you choose to read to the selected provider, using your API key. <a href="https://swrdfish.github.io/Narro/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
     </section>
 
     <section>
