@@ -18,13 +18,6 @@
     "https://msxiaoxiao.xulvshi.workers.dev/*",
     "<all_urls>"
   ],
-  "optional_host_permissions": [
-    "https://api.openai.com/*",
-    "https://api.elevenlabs.io/*",
-    "https://generativelanguage.googleapis.com/*",
-    "https://openrouter.ai/*",
-    "https://*.tts.speech.microsoft.com/*"
-  ],
   "background": {
     "service_worker": "background.js",
     "type": "module"

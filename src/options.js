@@ -39,7 +39,7 @@ async function ensureEngineAccess(engine) {
   clearTimeout(saveTimer);
   saveSettings(settings);
   chrome.storage.session.set({ [PENDING_ENGINE_KEY]: engine });
-  const granted = await chrome.permissions.request({ origins });
+  const granted = await chrome.permissions.request({ origins }).catch(() => false);
   chrome.storage.session.remove(PENDING_ENGINE_KEY);
   if (!granted) setStatus(`Narro needs access to ${ENGINE_SERVICES[engine]} to use this voice.`, true);
   return granted;
